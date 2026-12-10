@@ -7,6 +7,7 @@ import { ClassTimeline, type TimelineMarker } from '@/components/report/ClassTim
 import { cn } from '@/lib/cn';
 import { monitorConfig, type Moment } from '@/lib/monitor';
 import type { NetworkSample, Session, Span } from '@/lib/report/types';
+import { InfoTip } from './InfoTip';
 import { useReview } from './ReviewContext';
 
 const MIN = 60_000;
@@ -155,8 +156,9 @@ export function PlayerCard({ devSpeeds }: { devSpeeds: boolean }) {
   return (
     <section aria-labelledby="player-heading" className="rounded-card border border-line bg-card shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 sm:px-5">
-        <h2 id="player-heading" className="font-serif text-lg font-semibold">
+        <h2 id="player-heading" className="flex items-center gap-1.5 font-serif text-lg font-semibold">
           {live ? 'Live class' : 'Recording'}
+          <InfoTip id="recording" label="the recording and timeline" />
         </h2>
       </div>
 
@@ -174,6 +176,7 @@ export function PlayerCard({ devSpeeds }: { devSpeeds: boolean }) {
             <Button variant="primary" className="h-12 px-6 text-base" onClick={() => dispatch({ type: 'joinLive', now: Date.now(), minute: liveMinute ?? 0 })} data-autofocus>
               <Icon name="eye" size={18} /> Join live as observer
             </Button>
+            <InfoTip id="joinLive" label="Join live as observer" align="center" onDark className="-mt-2" />
             <p className="text-xs text-white/70">Silent: your camera and microphone stay off. The class can&apos;t see you.</p>
           </div>
         ) : (

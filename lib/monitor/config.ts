@@ -73,6 +73,15 @@ export const monitorConfig = {
   missedReviewHours: 24,
   missedReviewScore: 1,
 
+  /** Feedback to the teacher is required when any rating is this or lower. */
+  feedbackRequiredAtOrBelowRating: 2,
+
+  /**
+   * Shown in the ⓘ help texts ("a confirmed red flag makes the class score 1").
+   * Note: the teacher's class-score engine does not apply this yet.
+   */
+  redFlagConfirmedClassScore: 1,
+
   /** Each negative sign: −1 Conduct on the teacher's class score. */
   negativeSignConductPenalty: 1,
 

@@ -8,3 +8,4 @@ export * from './watched';
 export * from './requirements';
 export * from './queue';
 export * from './drafts';
+export * from './helpTexts';

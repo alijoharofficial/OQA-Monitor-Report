@@ -8,6 +8,8 @@ export interface TabDef<T extends string> {
   id: T;
   label: ReactNode;
   badge?: ReactNode;
+  /** Rendered right after the tab button (e.g. an ⓘ help icon); can't sit inside it. */
+  info?: ReactNode;
 }
 
 /** ARIA tablist with arrow-key navigation and an animated underline. */
@@ -46,15 +48,16 @@ export function TabList<T extends string>({
       role="tablist"
       aria-label={label}
       className={cn(
-        'flex gap-1 overflow-x-auto',
+        // Help popovers would be clipped by a scrolling row, so wrap instead when tabs have them.
+        tabs.some((t) => t.info) ? 'flex flex-wrap gap-1' : 'flex gap-1 overflow-x-auto',
         variant === 'underline' ? 'border-b border-line' : 'rounded-full bg-soft p-1',
       )}
     >
       {tabs.map((t, i) => {
         const active = t.id === value;
         return (
+          <span key={t.id} className="inline-flex shrink-0 items-center">
           <button
-            key={t.id}
             ref={(el) => {
               refs.current[i] = el;
             }}
@@ -85,6 +88,8 @@ export function TabList<T extends string>({
               />
             ) : null}
           </button>
+          {t.info ? <span className={cn('-ml-1 inline-flex', variant === 'underline' && 'pb-1')}>{t.info}</span> : null}
+          </span>
         );
       })}
     </div>

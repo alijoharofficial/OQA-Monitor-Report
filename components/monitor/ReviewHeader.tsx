@@ -7,6 +7,7 @@ import { Icon } from '@/components/ui/Icon';
 import { cn } from '@/lib/cn';
 import { monitorConfig, reviewTypeLabels } from '@/lib/monitor';
 import { clockRange, countdown, dayLabel } from '@/lib/report/time';
+import { InfoTip } from './InfoTip';
 import { ShortcutsPopover } from './ShortcutsPopover';
 import { useReview } from './ReviewContext';
 
@@ -125,6 +126,7 @@ export function ReviewHeader({ queueCount, actions }: { queueCount: number; acti
           <Button variant="secondary" size="sm" onClick={actions.onQueue} aria-label={`Queue, ${queueCount} to review`}>
             <Icon name="list" size={16} /> Queue <span className="tabular-nums">({queueCount})</span>
           </Button>
+          <InfoTip id="queue" label="the queue" align="end" className="mr-1" />
           <Button variant="ghost" size="sm" onClick={actions.onGuidelines} aria-label="Guidelines">
             <Icon name="info" size={18} /> <span className="hidden lg:inline">Guidelines</span>
           </Button>
@@ -146,7 +148,9 @@ export function ReviewHeader({ queueCount, actions }: { queueCount: number; acti
               <span aria-hidden>{reviewTypeLabels[t].emoji}</span> {reviewTypeLabels[t].label}
             </Chip>
           ))}
+          <InfoTip id="reviewTypes" label="the review type" />
           <ReviewDeadline />
+          <InfoTip id="deadline" label="the review deadline" />
         </div>
       </div>
     </header>

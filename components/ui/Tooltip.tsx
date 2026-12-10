@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 /**
@@ -16,6 +16,8 @@ export function Tooltip({
   align = 'center',
   onActivate,
   buttonClassName,
+  wide = false,
+  autoFlip = false,
 }: {
   content: ReactNode;
   children: ReactNode;
@@ -28,10 +30,50 @@ export function Tooltip({
   /** Extra action on click (e.g. seek the player to a timeline marker). */
   onActivate?: () => void;
   buttonClassName?: string;
+  /** About 280px wide instead of 256px (help popovers with several lines). */
+  wide?: boolean;
+  /** Flip above / align to the other edge when the popover would be cut off. */
+  autoFlip?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const ref = useRef<HTMLSpanElement>(null);
+  const tipRef = useRef<HTMLSpanElement>(null);
+  const [place, setPlace] = useState({ side, align });
+
+  // Measure once open and flip if the popover runs past the viewport or a
+  // scrolling/clipping container (e.g. the sticky review form column).
+  useLayoutEffect(() => {
+    if (!autoFlip) return;
+    if (!open) {
+      setPlace({ side, align });
+      return;
+    }
+    const tip = tipRef.current;
+    const trigger = ref.current;
+    if (!tip || !trigger) return;
+    let box = { top: 0, left: 0, right: window.innerWidth, bottom: window.innerHeight };
+    for (let el = trigger.parentElement; el && el !== document.body; el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      if (/(auto|hidden|scroll|clip)/.test(cs.overflowX + cs.overflowY)) {
+        const r = el.getBoundingClientRect();
+        box = { top: Math.max(box.top, r.top), left: Math.max(box.left, r.left), right: Math.min(box.right, r.right), bottom: Math.min(box.bottom, r.bottom) };
+      }
+    }
+    const t = trigger.getBoundingClientRect();
+    const w = tip.offsetWidth;
+    const h = tip.offsetHeight;
+    const gap = 8;
+    const fitsBelow = t.bottom + gap + h <= box.bottom;
+    const fitsAbove = t.top - gap - h >= box.top;
+    const nextSide = side === 'bottom' ? (fitsBelow || !fitsAbove ? 'bottom' : 'top') : fitsAbove || !fitsBelow ? 'top' : 'bottom';
+    const lefts = { start: t.left, center: t.left + t.width / 2 - w / 2, end: t.right - w };
+    const fits = (a: 'start' | 'center' | 'end') => lefts[a] >= box.left && lefts[a] + w <= box.right;
+    const nextAlign = fits(align) ? align : (['start', 'center', 'end'] as const).find(fits) ?? (lefts.start + w > box.right ? 'end' : 'start');
+    setPlace({ side: nextSide, align: nextAlign });
+  }, [open, autoFlip, side, align]);
+  const curSide = autoFlip ? place.side : side;
+  const curAlign = autoFlip ? place.align : align;
 
   useEffect(() => {
     if (!open) return;
@@ -72,12 +114,14 @@ export function Tooltip({
         {children}
       </button>
       <span
+        ref={tipRef}
         id={id}
         role="tooltip"
         className={cn(
-          'pointer-events-none absolute z-40 w-max max-w-[16rem] rounded-lg bg-ink px-2.5 py-1.5 text-xs font-normal leading-snug text-white shadow-pop',
-          side === 'top' ? 'bottom-full mb-2' : 'top-full mt-2',
-          align === 'end' ? 'right-0' : align === 'start' ? 'left-0' : 'left-1/2 -translate-x-1/2',
+          'pointer-events-none absolute z-40 w-max rounded-lg bg-ink px-2.5 py-1.5 text-xs font-normal leading-snug text-white shadow-pop',
+          wide ? 'max-w-[min(17.5rem,calc(100vw-2rem))]' : 'max-w-[16rem]',
+          curSide === 'top' ? 'bottom-full mb-2' : 'top-full mt-2',
+          curAlign === 'end' ? 'right-0' : curAlign === 'start' ? 'left-0' : 'left-1/2 -translate-x-1/2',
           open ? 'tooltip-in' : 'hidden',
         )}
       >

@@ -181,7 +181,7 @@ export function reviewRequirements(
   if (rejected) why.push('you rejected something');
   if (showAttendanceCheck && check.verdict === 'wrong') why.push('you marked the attendance wrong');
   if (classHeld && Object.keys(draft.negativeSigns).length) why.push('you added a negative sign');
-  if (classHeld && ratingIds.some((id) => (draft.ratings[id] ?? 5) <= 2)) why.push('a rating is 1 or 2');
+  if (classHeld && ratingIds.some((id) => (draft.ratings[id] ?? 5) <= config.feedbackRequiredAtOrBelowRating)) why.push('a rating is 1 or 2');
   const feedbackRequired = why.length > 0;
   const adminNoteRequired = items.redFlags.some((f) => draft.redFlags[f.id]?.verdict === 'confirm');
   const cMissing =
@@ -290,7 +290,7 @@ export function reviewTodos(
       items.lessons.some((w) => draft.lessons[w]?.verdict === 'reject') ||
       items.disputes.some((id) => draft.disputes[id]?.verdict === 'reject');
     const why =
-      low <= 2
+      low <= monitorConfig.feedbackRequiredAtOrBelowRating
         ? `you gave a rating of ${low}`
         : rejected
           ? 'you rejected something'

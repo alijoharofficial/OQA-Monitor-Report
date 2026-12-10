@@ -15,6 +15,7 @@ import {
   type ReviewComponentId,
   type ReviewComponentResult,
 } from '@/lib/monitor';
+import { InfoTip } from './InfoTip';
 import { useReview } from './ReviewContext';
 
 const c = monitorConfig;
@@ -104,8 +105,9 @@ export function ReviewScoreCard({ onOpen }: { onOpen: () => void }) {
       <div className="px-4 py-3.5 sm:px-5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h2 id="review-score-heading" className="font-serif text-base font-semibold">
+            <h2 id="review-score-heading" className="flex items-center gap-1.5 font-serif text-base font-semibold">
               Your review quality
+              <InfoTip id="reviewQuality" label="Your review quality" />
             </h2>
             <p className="text-[11px] text-muted">How well you reviewed — not how the class went</p>
           </div>
@@ -135,18 +137,31 @@ export function ReviewScoreCard({ onOpen }: { onOpen: () => void }) {
             Accuracy: pending audit
           </Chip>
         ) : null}
+        {reviewScore.pendingAudit ? <InfoTip id="pendingAudit" label="Pending audit" align="center" /> : null}
         <span className="text-[11px] text-muted">{readOnly ? 'As submitted.' : 'Provisional, if you submit now.'}</span>
-        {warnings.map((w) => (
-          <Tooltip key={w} content={`${qualityWarningHints[w]} Logged for admin; no score change here.`} label={qualityWarningLabels[w]}>
-            <Chip size="sm" tone="warning" icon="alert">
-              {qualityWarningLabels[w]}
-            </Chip>
-          </Tooltip>
-        ))}
+        {warnings.map((w) =>
+          w === 'same_ratings' ? (
+            <span key={w} className="inline-flex items-center gap-1">
+              <Chip size="sm" tone="warning" icon="alert">
+                {qualityWarningLabels[w]}
+              </Chip>
+              <InfoTip id="sameRatings" label="Same ratings every time" />
+            </span>
+          ) : (
+            <Tooltip key={w} content={`${qualityWarningHints[w]} Logged for admin; no score change here.`} label={qualityWarningLabels[w]}>
+              <Chip size="sm" tone="warning" icon="alert">
+                {qualityWarningLabels[w]}
+              </Chip>
+            </Tooltip>
+          ),
+        )}
       </div>
       {!readOnly && todos.length ? (
         <div className="border-t border-line px-4 py-3 sm:px-5">
-          <p className="mb-1.5 text-[12px] font-semibold text-ink">Before you submit</p>
+          <p className="mb-1.5 flex items-center gap-1 text-[12px] font-semibold text-ink">
+            Before you submit
+            <InfoTip id="beforeYouSubmit" label="Before you submit" />
+          </p>
           <ul className="grid gap-0.5" aria-label="Before you submit">
             {todos.map((t) => (
               <li key={t.id}>

@@ -34,6 +34,7 @@ import {
 } from '@/lib/report';
 import { clockRange, dayLabel, signed } from '@/lib/report/time';
 import { mmss, usePlayer } from './PlayerCard';
+import { InfoTip } from './InfoTip';
 import { useReview } from './ReviewContext';
 
 type TabId = 'report' | 'signals' | 'history';
@@ -184,7 +185,9 @@ function TeacherReportTab({ onComponent }: { onComponent: (id: ComponentId) => v
 
       {lessonHeld ? (
         <div>
-          <h3 className="mb-2 text-sm font-semibold text-ink">Lesson marked vs book record</h3>
+          <h3 className="mb-2 flex items-center gap-1 text-sm font-semibold text-ink">
+            Lesson marked vs book record <InfoTip id="lessonVsBook" label="Lesson marked vs book record" />
+          </h3>
           <div className="grid gap-2 md:grid-cols-2">
             <LessonRow which="main" book={s.mainBook} edit={rep.edits.main} />
             {addonTaught(s.addonBook, rep.edits) ? (
@@ -201,7 +204,9 @@ function TeacherReportTab({ onComponent }: { onComponent: (id: ComponentId) => v
 
       <div>
         <div className="mb-2">
-          <h3 className="text-sm font-semibold text-ink">Teacher&apos;s class score</h3>
+          <h3 className="flex items-center gap-1 text-sm font-semibold text-ink">
+            Teacher&apos;s class score <InfoTip id="teacherClassScore" label="Teacher's class score" />
+          </h3>
           <p className="text-xs text-muted">How the class went</p>
         </div>
         <div className="flex flex-col gap-4 rounded-xl border border-line p-4 sm:flex-row sm:items-center">
@@ -344,6 +349,9 @@ function SignalsTab() {
                       System got this wrong
                     </label>
                   ) : null}
+                  {!row.disputed && deducts ? (
+                    <InfoTip id="falseDetection" label="System got this wrong" align="end" />
+                  ) : null}
                   {at !== undefined && !live ? (
                     <button type="button" onClick={() => seekTo({ at, id: row.disputed ? `dispute-${row.id}` : `signal-${row.id}-${at}` })} className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline" aria-label={`Play ${monitorSignalLabels[row.id]} at ${mmss(at)}`}>
                       <Icon name="play" size={11} /> Play
@@ -433,7 +441,7 @@ export function EvidenceTabs({ onComponent }: { onComponent: (id: ComponentId) =
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: 'report', label: "Teacher's report" },
+            { id: 'report', label: "Teacher's report", info: <InfoTip id="teacherReportTab" label="the Teacher's report tab" /> },
             {
               id: 'signals',
               label: 'Signals',
@@ -442,8 +450,9 @@ export function EvidenceTabs({ onComponent }: { onComponent: (id: ComponentId) =
               ) : deducting ? (
                 <Chip tone="neutral" size="sm">{deducting}</Chip>
               ) : undefined,
+              info: <InfoTip id="signalsTab" label="the Signals tab" align="center" />,
             },
-            { id: 'history', label: 'History' },
+            { id: 'history', label: 'History', info: <InfoTip id="historyTab" label="the History tab" align="center" /> },
           ]}
         />
       </div>

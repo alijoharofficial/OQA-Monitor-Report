@@ -22,6 +22,7 @@ import {
 import { scoringConfig, type ComponentId } from '@/lib/report';
 import { GuidelinesDrawer, QueueDrawer } from './Drawers';
 import { EvidenceTabs } from './EvidenceTabs';
+import { InfoTip } from './InfoTip';
 import { MonitorScoreModal } from './MonitorScoreModal';
 import { ClassReceiptModal, NextClassModal, SubmitReviewModal, SwitchWarningModal } from './Modals';
 import { PlayerCard, usePlayer } from './PlayerCard';
@@ -207,6 +208,7 @@ function ReviewScreen({
             <ReviewForm />
             <div className="flex flex-wrap items-center gap-2">
               <SubmitReviewButton onSubmit={trySubmit} className="flex-1" full />
+              {!readOnly ? <InfoTip id="submit" label="Submit review" side="top" align="end" /> : null}
               <Button variant="secondary" onClick={onNext} disabled={!next} className={readOnly ? 'w-full justify-center' : ''}>
                 Next class <Icon name="arrowRight" size={16} />
               </Button>

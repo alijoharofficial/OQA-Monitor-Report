@@ -44,6 +44,8 @@ import {
 } from '@/lib/report';
 import { signed } from '@/lib/report/time';
 import { mmss, usePlayer } from './PlayerCard';
+import type { MonitorHelpId } from '@/lib/monitor/helpTexts';
+import { InfoTip } from './InfoTip';
 import { useReview } from './ReviewContext';
 
 /* ---------- Building blocks ---------- */
@@ -55,6 +57,7 @@ export function SectionCard({
   subtitle,
   complete,
   children,
+  help,
 }: {
   id: string;
   letter: string;
@@ -62,8 +65,11 @@ export function SectionCard({
   subtitle?: ReactNode;
   complete: boolean;
   children: ReactNode;
+  /** ⓘ shown right after the title. */
+  help?: MonitorHelpId;
 }) {
   const [open, setOpen] = useState(true);
+  const [animating, setAnimating] = useState(false);
   const reduce = useReducedMotion();
   const { state } = useReview();
   // Play the check animation only when a section becomes complete (not on load or restore).
@@ -76,14 +82,18 @@ export function SectionCard({
 
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-40 rounded-card border border-line bg-card shadow-card">
-      <h2 id={`${id}-title`}>
+      {/* The whole header row toggles the section. The toggle is a layer behind the
+          content so an ⓘ (its own button) can sit right after the title. */}
+      <div className="relative">
         <button
           type="button"
           aria-expanded={open}
           aria-controls={`${id}-body`}
+          aria-labelledby={`${id}-title`}
           onClick={() => setOpen((v) => !v)}
-          className="flex w-full items-center gap-3 rounded-card px-4 py-3.5 text-left transition hover:bg-soft/50 sm:px-5"
-        >
+          className="absolute inset-0 rounded-card transition hover:bg-soft/50"
+        />
+        <div className="pointer-events-none relative flex w-full items-center gap-3 px-4 py-3.5 text-left sm:px-5">
           <span
             className={cn(
               'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold transition-colors',
@@ -93,14 +103,23 @@ export function SectionCard({
           >
             {complete ? <Icon key={justDone} name="check" size={13} strokeWidth={3} className={justDone ? 'check-pop' : ''} /> : letter}
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-serif text-lg font-semibold leading-tight text-ink">{title}</span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <h2 id={`${id}-title`} className="font-serif text-lg font-semibold leading-tight text-ink">
+                {title}
+                <span className="sr-only">{complete ? ', complete' : ', not complete'}</span>
+              </h2>
+              {help ? (
+                <span className="pointer-events-auto">
+                  <InfoTip id={help} label={title} />
+                </span>
+              ) : null}
+            </div>
             {subtitle ? <span className="block text-xs text-muted">{subtitle}</span> : null}
-          </span>
-          <span className="sr-only">{complete ? 'Complete' : 'Not complete'}</span>
+          </div>
           <Icon name="chevronDown" size={18} className={cn('shrink-0 text-muted transition-transform', !open && '-rotate-90')} />
-        </button>
-      </h2>
+        </div>
+      </div>
       <AnimatePresence initial={false}>
         {open ? (
           <motion.div
@@ -109,7 +128,10 @@ export function SectionCard({
             animate={{ height: 'auto', opacity: 1 }}
             exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="overflow-hidden"
+            // Clip only while opening/closing, so help popovers inside aren't cut off.
+            onAnimationStart={() => setAnimating(true)}
+            onAnimationComplete={() => setAnimating(false)}
+            className={animating ? 'overflow-hidden' : undefined}
           >
             <div className="border-t border-line px-4 pb-4 pt-3 sm:px-5">{children}</div>
           </motion.div>
@@ -168,7 +190,9 @@ function DecisionItem({
   rejectLabel = 'Reject',
   momentAt,
   momentId,
+  help,
 }: {
+  help?: { id: MonitorHelpId; label: string };
   title: ReactNode;
   meta?: ReactNode;
   detail?: ReactNode;
@@ -186,17 +210,23 @@ function DecisionItem({
     <li className="rounded-xl border border-line px-3.5 py-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-ink">{title}</p>
+          <p className="flex items-center gap-1 text-sm font-medium text-ink">
+            {title}
+            {help ? <InfoTip id={help.id} label={help.label} /> : null}
+          </p>
           {meta ? <p className="text-xs text-muted">{meta}</p> : null}
         </div>
         {momentAt !== undefined && !live ? (
-          <button
-            type="button"
-            onClick={() => seekTo({ at: momentAt, id: momentId ?? '' })}
-            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-accent hover:underline"
-          >
-            <Icon name="play" size={11} /> Play moment
-          </button>
+          <span className="inline-flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => seekTo({ at: momentAt, id: momentId ?? '' })}
+              className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+            >
+              <Icon name="play" size={11} /> Play moment
+            </button>
+            <InfoTip id="playMoment" label="Play moment" align="end" />
+          </span>
         ) : null}
       </div>
       {detail ? <div className="mt-1.5 text-[13px] text-ink">{detail}</div> : null}
@@ -255,13 +285,17 @@ function SectionDecisions() {
                   <div>
                     <p className="flex items-center gap-1.5 text-sm font-semibold text-danger">
                       <Icon name="flag" size={14} /> {redFlagKindLabels[f.kind]} at {mmss(f.at)}
+                      <InfoTip id="redFlag" label="a red flag" />
                     </p>
                     <p className="text-xs text-muted">Detected in {f.sources.map((x) => redFlagSourceLabels[x]).join(' and ')}</p>
                   </div>
                   {!live ? (
-                    <button type="button" onClick={() => seekTo({ at: f.at, id: `flag-${f.id}` })} className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline">
-                      <Icon name="play" size={11} /> Play moment
-                    </button>
+                    <span className="inline-flex items-center gap-1">
+                      <button type="button" onClick={() => seekTo({ at: f.at, id: `flag-${f.id}` })} className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline">
+                        <Icon name="play" size={11} /> Play moment
+                      </button>
+                      <InfoTip id="playMoment" label="Play moment" align="end" />
+                    </span>
                   ) : null}
                 </div>
                 <p className="mt-1.5 rounded-lg bg-card/80 px-2.5 py-2 text-[13px] italic text-ink">{f.excerpt}</p>
@@ -280,7 +314,7 @@ function SectionDecisions() {
                   <div className="mt-2.5 grid gap-2.5 rounded-xl bg-card/70 p-3">
                     <div>
                       <p className="mb-1 text-xs font-medium text-ink">
-                        Severity <span className="text-danger">*</span>
+                        Severity <span className="text-danger">*</span> <InfoTip id="severity" label="Severity" />
                       </p>
                       <Segmented<Severity>
                         size="sm"
@@ -296,7 +330,7 @@ function SectionDecisions() {
                       />
                     </div>
                     <label className="text-xs font-medium text-ink">
-                      Action <span className="text-danger">*</span>
+                      Action <span className="text-danger">*</span> <InfoTip id="action" label="Action" />
                       <span className="mt-1 block">
                         <Select value={dec.action ?? ''} invalid={!dec.action} disabled={readOnly} onChange={(e) => setFlag({ action: e.target.value as RedFlagAction })}>
                           <option value="" disabled>
@@ -328,6 +362,7 @@ function SectionDecisions() {
             {items.attendance ? (
               <DecisionItem
                 title="Attendance change"
+                help={{ id: 'teacherChange', label: "the teacher's attendance change" }}
                 meta={
                   <>
                     System: <span className="font-medium text-ink">{attendanceLabels[s.autoAttendance]}</span> → Teacher:{' '}
@@ -356,6 +391,7 @@ function SectionDecisions() {
                 <DecisionItem
                   key={w}
                   title={`${w === 'main' ? 'Main book' : 'Add-on'} lesson change`}
+                  help={{ id: 'teacherChange', label: "the teacher's lesson change" }}
                   meta={
                     <>
                       System: <span className="font-medium text-ink">{unitLabel(book.kind, book.system.unit)}, {rw} {book.system.from}–{book.system.to}</span> → Teacher:{' '}
@@ -379,6 +415,7 @@ function SectionDecisions() {
                 <DecisionItem
                   key={id}
                   title={`Disputed: ${monitorSignalLabels[id]}`}
+                  help={{ id: 'disputedSignal', label: 'a disputed signal' }}
                   meta={imp ? `${signed(imp.pts)} ${componentLabels[imp.component]}${imp.at !== undefined ? ` · at ${mmss(imp.at)}` : ''}` : undefined}
                   detail={<span className="text-muted">Teacher says: “{rep.disputes[id]!.otherText || rep.disputes[id]!.reason}”</span>}
                   value={d.disputes[id]}
@@ -461,7 +498,8 @@ function NegativeSigns() {
   return (
     <div>
       <p className="mb-1.5 text-sm text-ink">
-        Negative signs observed <span className="text-xs text-muted">· each one is −{monitorConfig.negativeSignConductPenalty} Conduct</span>
+        Negative signs observed <InfoTip id="negativeSigns" label="Negative signs observed" />{' '}
+        <span className="text-xs text-muted">· each one is −{monitorConfig.negativeSignConductPenalty} Conduct</span>
       </p>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Negative signs">
         {negativeSignIds.map((tag) => {
@@ -556,6 +594,7 @@ function SectionObservation() {
       id="section-b"
       letter={req.showDecisions ? 'B' : 'A'}
       title={showRatings ? 'Class observation' : 'Attendance'}
+      help={showRatings ? 'classObservation' : undefined}
       subtitle={
         showRatings
           ? `Rate the teaching. ${classConfig.includeMonitorQualityInClassScore ? 'The average becomes Teaching quality in the class score.' : 'Press 1–5 to rate the highlighted line.'}`
@@ -573,7 +612,7 @@ function SectionObservation() {
           </ul>
           <NegativeSigns />
           <label className="text-sm text-ink">
-            Student recommendation
+            Student recommendation <InfoTip id="recommendation" label="Student recommendation" />
             <span className="mt-1 block">
               <Select
                 value={state.draft.recommendation}
@@ -624,7 +663,7 @@ function SectionOutcome() {
 
       <div className="mt-4">
         <p className="mb-1 flex flex-wrap items-baseline gap-x-2 text-sm text-ink">
-          Feedback to teacher
+          Feedback to teacher <InfoTip id="feedback" label="Feedback to teacher" />
           {req.feedbackRequired ? <span className="text-xs font-medium text-danger">Required: {req.feedbackWhy.join(', ')}</span> : <span className="text-xs text-muted">Optional</span>}
         </p>
         <p className="mb-1.5 text-xs text-muted">Be specific and kind — what to do differently. The teacher sees this.</p>
@@ -644,7 +683,8 @@ function SectionOutcome() {
 
       <div className="mt-2">
         <p className="mb-1 flex flex-wrap items-baseline gap-x-2 text-sm text-ink">
-          <Icon name="lock" size={12} className="self-center text-muted" /> Private admin note
+          <Icon name="lock" size={12} className="self-center text-muted" /> Private admin note{' '}
+          <InfoTip id="adminNote" label="Private admin note" className="self-center" />
           {req.adminNoteRequired ? <span className="text-xs font-medium text-danger">Required: red flag confirmed</span> : <span className="text-xs text-muted">Optional</span>}
         </p>
         <p className="mb-1.5 text-xs text-muted">Hidden from the teacher.</p>
