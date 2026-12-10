@@ -65,9 +65,9 @@ export function deriveMoments(ms: MonitorSession, teacherScore: ScoreResult): Mo
   for (const x of s.tiredSigns) add('tired_signs', x.at, 'Sign of tiredness');
   if (times.teacher_connection !== undefined) add('teacher_connection', times.teacher_connection, "Teacher's connection dropped");
 
-  if (ms.liveAlert) {
-    const at = (new Date(ms.liveAlert.raisedAt).getTime() - new Date(s.schedule.startAt).getTime()) / 60_000;
-    out.push({ id: 'live-alert', kind: 'live_alert', at, label: `Live alert: ${ms.liveAlert.reason}`, icon: 'radio', required: false });
-  }
+  ms.liveAlerts.forEach((alert, i) => {
+    const at = (new Date(alert.raisedAt).getTime() - new Date(s.schedule.startAt).getTime()) / 60_000;
+    out.push({ id: `live-alert-${i}`, kind: 'live_alert', at, label: `Live alert: ${alert.reason}`, icon: 'radio', required: false });
+  });
   return out.sort((a, b) => a.at - b.at);
 }

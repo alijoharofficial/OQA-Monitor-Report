@@ -265,9 +265,7 @@ export function ReviewProvider({
       reviewScoreInput(state.ms, state.draft, state.obs, submittedAt),
       { classEndAt: classEnd },
     );
-    const todos = reviewTodos(state.ms, state.draft, observation, req, {
-      liveAvailable: state.ms.classState === 'live' || state.obs.liveJoinedAt !== null,
-    });
+    const todos = reviewTodos(state.ms, state.draft, req);
     const items = req.items;
     const changeDecisions = [
       ...(items.attendance ? [state.draft.attendance.verdict] : []),

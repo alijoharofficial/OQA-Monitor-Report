@@ -158,11 +158,7 @@ const guidelines: { icon: IconName; text: string }[] = [
     icon: 'clock',
     text: `Review every class within ${monitorConfig.timeliness.reviewWithinHours} hours; red flags within ${monitorConfig.timeliness.redFlagDecideWithinHours} hour.`,
   },
-  {
-    icon: 'eye',
-    text: `Watch at least ${monitorConfig.minObservation.liveMinutes} minutes live or ${Math.round(monitorConfig.minObservation.recordingShare * 100)}% of the recording.`,
-  },
-  { icon: 'flag', text: 'Always play every flagged moment before deciding.' },
+  { icon: 'flag', text: 'Use "Play moment" to check a flagged moment before deciding.' },
   { icon: 'radio', text: `Join live within ${monitorConfig.live.bands[0]!.maxMinutes} minutes when you get a live alert.` },
   { icon: 'book', text: 'Judge Tajweed and teaching — the system already records times and attendance.' },
   { icon: 'chat', text: 'Give specific, kind feedback whenever you mark something down.' },

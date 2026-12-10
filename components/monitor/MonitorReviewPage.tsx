@@ -63,8 +63,6 @@ const stagger = { show: { transition: { staggerChildren: 0.06 } } };
 const rise = { hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] as const } } };
 
 const checklistTarget: Record<ChecklistItem['id'], string> = {
-  observation: 'player',
-  flags: 'player',
   decisions: 'section-a',
   section_b: 'section-b',
   text: 'section-c',

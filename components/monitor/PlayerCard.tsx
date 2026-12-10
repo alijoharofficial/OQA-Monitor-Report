@@ -2,9 +2,7 @@
 
 import { useMemo } from 'react';
 import { Button } from '@/components/ui/Button';
-import { Chip } from '@/components/ui/Chip';
 import { Icon } from '@/components/ui/Icon';
-import { Tooltip } from '@/components/ui/Tooltip';
 import { ClassTimeline, type TimelineMarker } from '@/components/report/ClassTimeline';
 import { cn } from '@/lib/cn';
 import { monitorConfig, type Moment } from '@/lib/monitor';
@@ -134,7 +132,8 @@ export function PlayerCard({ devSpeeds }: { devSpeeds: boolean }) {
   const dur = s.schedule.durationMin;
   const { position, playing, speed, liveWatching } = state.playback;
   const joined = state.obs.liveJoinedAt !== null;
-  const alert = state.ms.liveAlert;
+  // Most recent live alert, if any.
+  const alert = state.ms.liveAlerts[state.ms.liveAlerts.length - 1];
   const alertAgo = alert ? (now - new Date(alert.raisedAt).getTime()) / MIN : 0;
   const tz = profile.timezone;
 
@@ -144,16 +143,13 @@ export function PlayerCard({ devSpeeds }: { devSpeeds: boolean }) {
         id: m.id,
         at: m.at,
         icon: m.icon,
-        title: `${m.label} · ${mmss(m.at)}${m.required ? (m.watched ? ' · watched' : ' · not watched yet') : ''}`,
+        title: `${m.label} · ${mmss(m.at)}`,
         tone: m.kind === 'red_flag' ? 'danger' : m.kind === 'dispute' || m.kind === 'live_alert' ? 'warning' : 'neutral',
-        watched: m.required ? m.watched : undefined,
         pulseKey: state.pulse?.id === m.id ? state.pulse.key : undefined,
       })),
     [observation.moments, state.pulse],
   );
 
-  const watchedMin = Math.round(observation.watchedMinutes);
-  const min = monitorConfig.minObservation;
   const speeds = [1, 1.25, 1.5, ...(devSpeeds ? [20] : [])];
 
   return (
@@ -162,16 +158,6 @@ export function PlayerCard({ devSpeeds }: { devSpeeds: boolean }) {
         <h2 id="player-heading" className="font-serif text-lg font-semibold">
           {live ? 'Live class' : 'Recording'}
         </h2>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Chip tone={observation.minimumMet ? 'success' : 'neutral'} icon="eye">
-            Watched: {watchedMin} of {dur} min
-          </Chip>
-          {observation.flagsTotal ? (
-            <Chip tone={observation.flagsWatched === observation.flagsTotal ? 'success' : 'warning'} icon="flag">
-              Flags played: {observation.flagsWatched} of {observation.flagsTotal}
-            </Chip>
-          ) : null}
-        </div>
       </div>
 
       <div className="px-4 pt-3 sm:px-5">
@@ -182,7 +168,7 @@ export function PlayerCard({ devSpeeds }: { devSpeeds: boolean }) {
             </span>
             {alert ? (
               <p className="max-w-sm rounded-xl bg-warn/90 px-3 py-2 text-sm text-white">
-                <span className="font-semibold">Live alert {Math.max(0, Math.round(alertAgo))} min ago:</span> {alert.reason}. Join within 3 min.
+                <span className="font-semibold">Live alert {Math.max(0, Math.round(alertAgo))} min ago:</span> {alert.reason}. Join within {monitorConfig.live.bands[0]!.maxMinutes} min.
               </p>
             ) : null}
             <Button variant="primary" className="h-12 px-6 text-base" onClick={() => dispatch({ type: 'joinLive', now: Date.now(), minute: liveMinute ?? 0 })} data-autofocus>
@@ -203,7 +189,7 @@ export function PlayerCard({ devSpeeds }: { devSpeeds: boolean }) {
                   <Icon name={liveWatching ? 'pauseBars' : 'eye'} size={14} /> {liveWatching ? 'Stop watching' : 'Watch live again'}
                 </Button>
                 <span className="text-sm tabular-nums text-muted">
-                  {mmss(liveMinute ?? 0)} / {mmss(dur)} · observed {Math.floor(state.obs.liveMinutes)} min live
+                  {mmss(liveMinute ?? 0)} / {mmss(dur)}
                 </span>
                 <span className="relative h-1.5 min-w-24 flex-1 overflow-hidden rounded-full bg-soft" aria-hidden>
                   <span className="absolute inset-y-0 left-0 rounded-full bg-danger/70" style={{ width: `${((liveMinute ?? 0) / dur) * 100}%` }} />
@@ -285,20 +271,12 @@ export function PlayerCard({ devSpeeds }: { devSpeeds: boolean }) {
             timezone: tz,
           }}
         />
-        <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-          <Icon name="info" size={12} />
-          Minimum before submitting: {min.liveMinutes} min live, or {Math.round(min.recordingShare * 100)}% of the recording, and every flagged moment (from 10 s before to {monitorConfig.flagWindowMin} min after).
-          {joined ? (
-            <span>
-              · Joined live at {new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(state.obs.liveJoinedAt!)}
-            </span>
-          ) : null}
-          {live ? (
-            <Tooltip content="Flagged moments can be replayed from the recording once the class ends." label="About replaying moments">
-              <Icon name="help" size={12} />
-            </Tooltip>
-          ) : null}
-        </p>
+        {live ? (
+          <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+            <Icon name="info" size={12} />
+            Flagged moments can be replayed from the recording once the class ends.
+          </p>
+        ) : null}
       </div>
     </section>
   );

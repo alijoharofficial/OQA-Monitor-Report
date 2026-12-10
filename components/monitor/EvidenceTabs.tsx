@@ -172,24 +172,13 @@ function TeacherReportTab({ onComponent }: { onComponent: (id: ComponentId) => v
             label="Review mode"
             value={
               joinedAt
-                ? observation.watchedMinutes > state.obs.liveMinutes + 0.5
-                  ? 'Live + recording'
-                  : 'Live'
+                ? 'Live'
                 : live
                   ? 'Live (not joined yet)'
                   : 'Recording'
             }
           />
-          <Fact
-            label="Joined live at"
-            value={joinedAt ? new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(joinedAt) : '—'}
-          />
-          <Fact label="Minutes observed" value={`${Math.round(observation.watchedMinutes)} min`} hint={joinedAt ? `${Math.floor(state.obs.liveMinutes)} min live` : undefined} />
-          <Fact
-            label="Flagged moments watched"
-            value={observation.flagsTotal ? `${observation.flagsWatched} of ${observation.flagsTotal}` : 'None flagged'}
-            tone={observation.flagsTotal && observation.flagsWatched < observation.flagsTotal ? 'warning' : undefined}
-          />
+          {/* Live presence and playback are logged silently for the admin audit screen only. */}
         </dl>
       </div>
 

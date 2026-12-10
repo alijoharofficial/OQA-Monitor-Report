@@ -5,7 +5,7 @@ import type { AttendanceStatus, ScoreResult, SignalId } from '@/lib/report/types
 import { effectiveEdits } from './classScore';
 import { monitorConfig, type MonitorConfig } from './config';
 import { deriveMoments, type Moment } from './flags';
-import { monitorSignalLabels, negativeSignIds, negativeSignLabels, ratingIds } from './labels';
+import { monitorSignalLabels, negativeSignIds, ratingIds } from './labels';
 import type { MonitorSession, Observation, RedFlag, RejectableDecision, ReviewDraft } from './types';
 import { coveredMinutes, windowWatched } from './watched';
 
@@ -50,12 +50,15 @@ const rejectMissing = (d: RejectableDecision | undefined, config: MonitorConfig)
   return 0;
 };
 
+/**
+ * Playback and live presence, logged silently for the admin audit screen.
+ * Not a submit requirement and not used in the monitor's score.
+ */
 export interface ObservationStatus {
   liveMinutes: number;
   /** 0 to 1, share of the recording played (any viewing counts). */
   recordingShare: number;
   watchedMinutes: number;
-  minimumMet: boolean;
   flagsTotal: number;
   flagsWatched: number;
   moments: (Moment & { watched: boolean })[];
@@ -82,7 +85,6 @@ export function observationStatus(
     liveMinutes: obs.liveMinutes,
     recordingShare,
     watchedMinutes,
-    minimumMet: obs.liveMinutes >= config.minObservation.liveMinutes || recordingShare >= config.minObservation.recordingShare,
     flagsTotal: required.length,
     flagsWatched: required.filter((m) => m.watched).length,
     moments,
@@ -90,7 +92,7 @@ export function observationStatus(
 }
 
 export interface ChecklistItem {
-  id: 'observation' | 'flags' | 'decisions' | 'section_b' | 'text';
+  id: 'decisions' | 'section_b' | 'text';
   label: string;
   met: boolean;
 }
@@ -166,7 +168,6 @@ export function reviewRequirements(
     for (const tag of negativeSignIds) {
       const e = draft.negativeSigns[tag];
       if (!e) continue;
-      if (e.at === null) bMissing++;
       if (tag === 'other' && !e.otherText?.trim()) bMissing++;
     }
   }
@@ -188,19 +189,9 @@ export function reviewRequirements(
 
   const sections = { A: aUndecided + aMissing === 0, B: bUndone + bMissing === 0, C: cMissing === 0 };
 
-  const checklist: ChecklistItem[] = [
-    {
-      id: 'observation',
-      label: `Watch ${config.minObservation.liveMinutes} min live or ${Math.round(config.minObservation.recordingShare * 100)}% of the recording`,
-      met: observation.minimumMet,
-    },
-  ];
-  if (observation.flagsTotal)
-    checklist.push({
-      id: 'flags',
-      label: `Play every flagged moment (${observation.flagsWatched} of ${observation.flagsTotal})`,
-      met: observation.flagsWatched === observation.flagsTotal,
-    });
+  // Submit needs: every decision, the ratings (or attendance check), and required text.
+  // Watch time and flagged moments are optional and never block it.
+  const checklist: ChecklistItem[] = [];
   if (showDecisions) checklist.push({ id: 'decisions', label: 'Make every decision', met: sections.A });
   checklist.push({
     id: 'section_b',
@@ -250,34 +241,21 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function reviewTodos(
   ms: MonitorSession,
   draft: ReviewDraft,
-  observation: ObservationStatus,
   req: ReviewRequirements,
-  opts: { liveAvailable: boolean } = { liveAvailable: false },
-  config: MonitorConfig = monitorConfig,
 ): TodoItem[] {
   const out: TodoItem[] = [];
-  const dur = ms.session.schedule.durationMin;
-
-  // Watch time
-  if (!observation.minimumMet) {
-    const rec = Math.ceil(config.minObservation.recordingShare * dur - observation.watchedMinutes - 1e-9);
-    const live = Math.ceil(config.minObservation.liveMinutes - observation.liveMinutes - 1e-9);
-    const n = Math.max(1, opts.liveAvailable ? Math.min(rec, live) : rec);
-    out.push({ id: 'watch', label: `Watch ${plural(n, 'more minute')}`, target: 'player' });
-  }
-  for (const m of observation.moments)
-    if (m.required && !m.watched)
-      out.push({ id: `moment-${m.id}`, label: `Play the flagged moment at ${clock(m.at)}`, target: 'player' });
 
   // Decisions
   const items = req.items;
+  const oneFlag = items.redFlags.length === 1;
+  const flagName = (at: number) => (oneFlag ? 'the red flag' : `the red flag at ${clock(at)}`);
   const reasonMissing = (d: RejectableDecision | undefined) =>
     d?.verdict === 'reject' && (!d.reason || (d.reason === 'other' && !d.otherText?.trim()));
   for (const f of items.redFlags) {
     const d = draft.redFlags[f.id];
-    if (!d?.verdict) out.push({ id: `rf-${f.id}`, label: `Decide the red flag at ${clock(f.at)}`, target: 'section-a' });
+    if (!d?.verdict) out.push({ id: `rf-${f.id}`, label: `Decide ${flagName(f.at)}`, target: 'section-a' });
     else if (d.verdict === 'confirm' && (!d.severity || !d.action))
-      out.push({ id: `rf-${f.id}-detail`, label: `Pick severity and action for the red flag at ${clock(f.at)}`, target: 'section-a' });
+      out.push({ id: `rf-${f.id}-detail`, label: `Pick severity and action for ${flagName(f.at)}`, target: 'section-a' });
   }
   const decide = (id: string, what: string, d: RejectableDecision | undefined) => {
     if (!d?.verdict) out.push({ id, label: `Decide the ${what}`, target: 'section-a' });
@@ -300,7 +278,6 @@ export function reviewTodos(
     for (const tag of negativeSignIds) {
       const e = draft.negativeSigns[tag];
       if (!e) continue;
-      if (e.at === null) out.push({ id: `neg-${tag}`, label: `Add a time for “${negativeSignLabels[tag]}”`, target: 'section-b' });
       if (tag === 'other' && !e.otherText?.trim()) out.push({ id: 'neg-other-text', label: 'Describe the “Other” negative sign', target: 'section-b' });
     }
   }
@@ -323,7 +300,7 @@ export function reviewTodos(
     out.push({ id: 'feedback', label: `Write feedback — ${why}`, target: 'section-c' });
   }
   if (req.adminNoteRequired && !draft.adminNote.trim())
-    out.push({ id: 'admin-note', label: 'Write the private admin note — you confirmed a red flag', target: 'section-c' });
+    out.push({ id: 'admin-note', label: 'Write admin note — red flag confirmed', target: 'section-c' });
   return out;
 }
 

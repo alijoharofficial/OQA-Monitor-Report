@@ -2,8 +2,6 @@
 
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/Button';
-import { Chip } from '@/components/ui/Chip';
 import { Select, TextArea } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { Segmented } from '@/components/ui/Segmented';
@@ -447,17 +445,18 @@ function RatingRow({ id }: { id: RatingId }) {
 
 function NegativeSigns() {
   const { state, dispatch, readOnly } = useReview();
-  const { live } = usePlayer();
   const signs = state.draft.negativeSigns;
   const set = (patch: (d: ReviewDraft) => ReviewDraft) => dispatch({ type: 'draft', patch });
-  const current = Math.round(state.playback.position * 60) / 60;
   const toggle = (tag: NegativeSign) =>
     set((d) => {
       const next = { ...d.negativeSigns };
       if (next[tag]) delete next[tag];
-      else next[tag] = { at: null };
+      // Silently save the class minute it was ticked (live minute or player
+      // position) for the admin audit screen. Never shown to the monitor.
+      else next[tag] = { at: Math.round(state.playback.position * 60) / 60 };
       return { ...d, negativeSigns: next };
     });
+  const other = signs.other;
 
   return (
     <div>
@@ -485,49 +484,18 @@ function NegativeSigns() {
           );
         })}
       </div>
-      {Object.keys(signs).length ? (
-        <ul className="mt-2 grid gap-1.5">
-          {negativeSignIds
-            .filter((t) => signs[t])
-            .map((tag) => {
-              const e = signs[tag]!;
-              return (
-                <li key={tag} className="rounded-lg bg-danger-soft/30 px-3 py-2">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-medium text-ink">{negativeSignLabels[tag]}</span>
-                    {e.at === null ? (
-                      <Chip tone="danger" size="sm">Needs a time</Chip>
-                    ) : (
-                      <Chip tone="neutral" size="sm" icon="clock">at {mmss(e.at)}</Chip>
-                    )}
-                    {!readOnly ? (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="ml-auto h-7 px-2.5 text-xs"
-                        onClick={() => set((d) => ({ ...d, negativeSigns: { ...d.negativeSigns, [tag]: { ...e, at: current } } }))}
-                      >
-                        <Icon name="clock" size={12} /> Use current time ({mmss(current)}){live ? ' live' : ''}
-                      </Button>
-                    ) : null}
-                  </div>
-                  {tag === 'other' ? (
-                    <div className="mt-1.5">
-                      <TextArea
-                        label="Describe the negative sign"
-                        value={e.otherText ?? ''}
-                        rows={1}
-                        max={monitorConfig.otherTextMax}
-                        invalid={!e.otherText?.trim()}
-                        placeholder="What did you see?"
-                        onChange={(t) => set((d) => ({ ...d, negativeSigns: { ...d.negativeSigns, other: { ...e, otherText: t } } }))}
-                      />
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-        </ul>
+      {other ? (
+        <div className="mt-2">
+          <TextArea
+            label="Describe the negative sign"
+            value={other.otherText ?? ''}
+            rows={1}
+            max={monitorConfig.otherTextMax}
+            invalid={!other.otherText?.trim()}
+            placeholder="What did you see?"
+            onChange={(t) => set((d) => ({ ...d, negativeSigns: { ...d.negativeSigns, other: { ...other, otherText: t } } }))}
+          />
+        </div>
       ) : null}
     </div>
   );

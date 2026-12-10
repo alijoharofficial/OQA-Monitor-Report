@@ -122,32 +122,16 @@ function Rules() {
         [`Any red flag decided after ${t.redFlagDecideWithinHours} hr`, signed(-t.redFlagLatePenalty)],
       ])}
       {box(
-        'watch_time',
-        [
-          [`Watched ${c.minObservation.liveMinutes} min live or ${Math.round(c.minObservation.recordingShare * 100)}% of the recording`, 'Required to submit'],
-          ['Played every flagged moment', 'Required to submit'],
-          ['Effect on your score', 'Never lowers it'],
-        ],
-        ['What it checks', 'Effect'],
-      )}
-      {box(
-        'completeness',
-        [
-          ['Every decision, rating and required feedback / note', 'Required to submit'],
-          ['Effect on your score', 'Never lowers it'],
-        ],
-        ['What it checks', 'Effect'],
-      )}
-      <p className="rounded-xl bg-accent-soft px-3.5 py-2.5 text-sm text-accent">
-        Only Timeliness, Accuracy and Live response can lower your review quality. Your ratings of the teacher never change it — they
-        only change the teacher&apos;s class score.
-      </p>
-      {box(
         'accuracy',
         [
-          ['Until admin audits', '5 (provisional)'],
-          ['Each decision admin overturns', signed(-c.accuracy.overturnedPenalty)],
-          ['A red flag you missed that admin found', `${c.accuracy.missedRedFlagScore}`],
+          ['Until admin checks (a random sample of reviews)', `${c.componentMax} — "Pending audit"`],
+          ['Admin agrees', String(c.componentMax)],
+          ['Each overturned decision (teacher change, dispute, negative sign)', signed(-c.accuracy.overturnedPenalty)],
+          [
+            `Each rating ${c.accuracy.ratingDiffThreshold}+ points from admin's (a ${c.accuracy.ratingDiffThreshold - 1}-point difference doesn't count)`,
+            signed(-c.accuracy.ratingDiffPenalty),
+          ],
+          ['Red flag wrongly rejected or missed', `Accuracy = ${c.accuracy.redFlagErrorScore}`],
         ],
         ['What happened', 'Effect'],
       )}
@@ -156,20 +140,17 @@ function Rules() {
           i === 0 ? `Joined within ${b.maxMinutes} min of a live alert` : `${c.live.bands[i - 1]!.maxMinutes} to ${b.maxMinutes} min`,
           String(b.score),
         ]),
-        [`Over ${c.live.bands[c.live.bands.length - 1]!.maxMinutes} min, or not joined`, String(c.live.lateScore)],
+        [`Later than ${c.live.bands[c.live.bands.length - 1]!.maxMinutes} min, or not joined`, String(c.live.lateScore)],
         ['No live alert in the class', String(c.live.noAlertScore)],
+        ['You were already in the class when the alert came', String(c.live.alreadyInClassScore)],
+        ['More than one alert', 'Average of each alert'],
       ])}
-
-      <div className="rounded-xl bg-soft p-4 text-sm">
-        <p className="font-medium">Watch time</p>
-        <ul className="mt-1.5 list-disc space-y-1 pl-5">
-          <li>
-            Watch at least {c.minObservation.liveMinutes} min live, or {Math.round(c.minObservation.recordingShare * 100)}% of the recording.
-          </li>
-          <li>Play every flagged moment (from 10 seconds before it to 1 minute after) before deciding.</li>
-          <li>You can&apos;t submit until both are done.</li>
-        </ul>
-      </div>
+      <p className="rounded-xl bg-accent-soft px-3.5 py-2.5 text-sm text-accent">
+        Live alerts: the teacher hasn&apos;t joined {c.liveAlertTriggers.teacherNotJoinedMin} min after the start, a silence of{' '}
+        {c.liveAlertTriggers.silenceMin}+ min, or a red flag in chat. Your ratings of the
+        teacher only change the teacher&apos;s class score — never your review quality. Unfinished items block Submit and show as a
+        to-do list; they never lower your score.
+      </p>
       <div className="rounded-xl bg-soft p-4 text-sm">
         <p className="font-medium">Quality warnings</p>
         <p className="mt-0.5 text-xs text-muted">Shown as amber chips and logged for admin. They don&apos;t change this review&apos;s score.</p>

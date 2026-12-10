@@ -30,9 +30,26 @@ export interface TeacherReport {
   submittedAt: string | null;
 }
 
+/** Live alert triggers: teacher not joined by +3 min, a silence of 3+ min, a red flag in chat. */
+export type LiveAlertKind = 'teacher_not_joined' | 'long_silence' | 'red_flag_chat';
+
 export interface LiveAlert {
+  kind: LiveAlertKind;
   raisedAt: string;
   reason: string;
+}
+
+/**
+ * Admin's re-check of a review (a random sample). Built on the admin side;
+ * the monitor's score only reads these counts, never the rating values.
+ */
+export interface AuditResult {
+  /** Teacher-change, dispute and negative-sign decisions admin overturned. */
+  overturned: number;
+  /** Ratings that differ from admin's by the configured threshold (2+) or more. */
+  ratingsOff: number;
+  /** A red flag the monitor wrongly rejected, or missed and admin found. */
+  redFlagError: boolean;
 }
 
 export interface HistoryEntry {
@@ -65,12 +82,13 @@ export interface MonitorSession {
   classState: 'live' | 'ended';
   reviewTypes: ReviewType[];
   redFlags: RedFlag[];
-  liveAlert: LiveAlert | null;
+  /** Alerts raised while the class was live (empty when none). */
+  liveAlerts: LiveAlert[];
   history: HistoryEntry[];
   /** Only for an already-submitted review. */
   submitted: SubmittedReview | null;
   /** Admin audit result, when it exists (never on a fresh review). */
-  audit: { overturned: number; missedRedFlag: boolean } | null;
+  audit: AuditResult | null;
 }
 
 /* ---------- Monitor input ---------- */
@@ -99,7 +117,10 @@ export type NegativeSign = 'too_strict' | 'impatient' | 'personal_talk' | 'distr
 export type Recommendation = 'none' | 'level_change' | 'more_revision' | 'teacher_change' | 'talk_to_parent';
 
 export interface NegativeSignEntry {
-  /** Class minute, from the player position. */
+  /**
+   * Class minute when the sign was ticked (live minute or player position),
+   * saved silently for the admin audit screen. Never shown to the monitor.
+   */
   at: number | null;
   otherText?: string;
 }
@@ -122,6 +143,10 @@ export interface ReviewDraft {
 }
 
 /** Playback / observation facts tracked by the page. */
+/**
+ * Playback and live presence, logged silently for the admin audit screen.
+ * Not a submit requirement and not part of the monitor's score.
+ */
 export interface Observation {
   /** Merged intervals (class minutes) already played, live or recording. */
   watched: Span[];

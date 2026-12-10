@@ -83,25 +83,19 @@ describe('conditional sections per scenario', () => {
 });
 
 describe('submit gating', () => {
-  it('sample-clean: blocked until 70% watched and section B complete', () => {
+  it('sample-clean: blocked until all 5 ratings are given; never by watch time', () => {
     const m = ms('sample-clean');
-    let r = req(m, emptyDraft(), obs([[0, 20]]));
-    expect(met(r, 'observation')).toBe(false);
+    let r = req(m, emptyDraft(), obs());
+    expect(r.checklist.map((c) => c.id)).toEqual(['section_b']);
     expect(r.canSubmit).toBe(false);
-    r = req(m, emptyDraft(), obs([[0, 21]]));
-    expect(met(r, 'observation')).toBe(true);
-    expect(met(r, 'section_b')).toBe(false);
-    r = req(m, { ...emptyDraft(), ratings }, obs([[0, 21]]));
+    r = req(m, { ...emptyDraft(), ratings: { tajweed: 4, corrects: 4, explains: 4, patience: 4 } }, obs());
+    expect(r.canSubmit).toBe(false);
+    // Nothing watched at all, and still submittable once rated.
+    r = req(m, { ...emptyDraft(), ratings }, obs());
     expect(r.canSubmit).toBe(true);
   });
 
-  it('live: 10 minutes observed meets the minimum', () => {
-    const m = ms('sample-clean');
-    expect(met(req(m, emptyDraft(), obs([], 9.9)), 'observation')).toBe(false);
-    expect(met(req(m, emptyDraft(), obs([], 10)), 'observation')).toBe(true);
-  });
-
-  it('red-flag: every flagged moment must be played (10 s before to 1 min after)', () => {
+  it('red-flag: unplayed flagged moments never block Submit', () => {
     const m = ms('red-flag');
     const d: ReviewDraft = {
       ...emptyDraft(),
@@ -109,12 +103,8 @@ describe('submit gating', () => {
       redFlags: { rf1: { verdict: 'confirm', severity: 'high', action: 'escalate' } },
       adminNote: 'Escalated.',
     };
-    expect(req(m, d, obs([[0, 12]])).canSubmit).toBe(false);
-    expect(met(req(m, d, obs([[0, 12], [14, 30]])), 'flags')).toBe(false);
-    expect(req(m, d, obs([[0, 30]])).canSubmit).toBe(true);
-    // Clicking the marker (10 s before 12:40) and watching 1 min past it is enough.
-    expect(met(req(m, d, obs([[12.5, 13.7]])), 'flags')).toBe(true);
-    expect(met(req(m, d, obs([[12.6, 13.7]])), 'flags')).toBe(false);
+    expect(req(m, d, obs()).canSubmit).toBe(true);
+    expect(req(m, d, obs([[0, 5]])).canSubmit).toBe(true);
   });
 
   it('red-flag: a confirmed flag needs severity, action and an admin note', () => {
@@ -154,13 +144,14 @@ describe('submit gating', () => {
     expect(r.canSubmit).toBe(true);
   });
 
-  it('a negative sign needs a timestamp and makes feedback required; a 1–2 rating too', () => {
+  it('a negative sign needs no time (saved silently) and makes feedback required; a 1–2 rating too', () => {
     const m = ms('sample-clean');
     const o = obs([[0, 30]]);
     let r = req(m, { ...emptyDraft(), ratings, negativeSigns: { phone: { at: null } } }, o);
-    expect(r.sections.B).toBe(false);
+    expect(r.sections.B).toBe(true);
     expect(r.feedbackRequired).toBe(true);
-    r = req(m, { ...emptyDraft(), ratings, negativeSigns: { phone: { at: 7 } }, feedback: 'Keep the phone away.' }, o);
+    expect(r.canSubmit).toBe(false);
+    r = req(m, { ...emptyDraft(), ratings, negativeSigns: { phone: { at: null } }, feedback: 'Keep the phone away.' }, o);
     expect(r.canSubmit).toBe(true);
     r = req(m, { ...emptyDraft(), ratings: { ...ratings, patience: 2 } }, o);
     expect(r.feedbackWhy).toContain('a rating is 1 or 2');
@@ -283,35 +274,30 @@ describe('ratings never change the monitor score', () => {
 });
 
 describe('"Before you submit" to-do list', () => {
-  const todo = (m: MonitorSession, d: ReviewDraft, o: Observation, liveAvailable = false) => {
+  const todo = (m: MonitorSession, d: ReviewDraft, o: Observation = obs()) => {
     const status = observationStatus(m, o, teacherProvisionalScore(m.session, m.teacherReport));
-    return reviewTodos(m, d, status, reviewRequirements(m, d, status), { liveAvailable }).map((t) => t.label);
+    return reviewTodos(m, d, reviewRequirements(m, d, status)).map((t) => t.label);
   };
 
-  it('says how many more minutes to watch', () => {
-    // 70% of 30 min = 21 min; 15 watched → 6 more.
-    expect(todo(ms('sample-clean'), emptyDraft(), obs([[0, 15]]))).toContain('Watch 6 more minutes');
-    // Live: 7 of 10 min watched → 3 more (fewer than the recording needs).
-    expect(todo(ms('sample-clean'), emptyDraft(), obs([], 7), true)).toContain('Watch 3 more minutes');
-    expect(todo(ms('sample-clean'), emptyDraft(), obs([[0, 21]])).some((l) => l.startsWith('Watch'))).toBe(false);
+  it('never asks to watch anything', () => {
+    expect(todo(ms('red-flag'), emptyDraft()).some((l) => /watch|play/i.test(l))).toBe(false);
   });
 
   it('names the reason feedback is needed', () => {
     const d = { ...emptyDraft(), ratings: { tajweed: 4, corrects: 2, explains: 4, patience: 4, lesson_plan: 4 } };
-    expect(todo(ms('sample-clean'), d, obs([[0, 30]]))).toEqual(['Write feedback — you gave a rating of 2']);
+    expect(todo(ms('sample-clean'), d)).toEqual(['Write feedback — you gave a rating of 2']);
   });
 
-  it('lists flags, decisions and the admin note', () => {
+  it('lists the red flag, ratings and the admin note', () => {
     const m = ms('red-flag');
-    const list = todo(m, { ...emptyDraft(), redFlags: { rf1: { verdict: 'confirm' } } }, obs([[0, 10]]));
-    expect(list).toContain('Play the flagged moment at 12:40');
-    expect(list).toContain('Pick severity and action for the red flag at 12:40');
-    expect(list).toContain('Rate the teaching (5 lines)');
-    expect(list).toContain('Write the private admin note — you confirmed a red flag');
+    expect(todo(m, emptyDraft())).toEqual(['Decide the red flag', 'Rate the teaching (5 lines)']);
+    const list = todo(m, { ...emptyDraft(), redFlags: { rf1: { verdict: 'confirm' } } });
+    expect(list).toContain('Pick severity and action for the red flag');
+    expect(list).toContain('Write admin note — red flag confirmed');
   });
 
   it('is empty once everything is done', () => {
-    expect(todo(ms('sample-clean'), { ...emptyDraft(), ratings: allRatedFour }, obs([[0, 30]]))).toEqual([]);
+    expect(todo(ms('sample-clean'), { ...emptyDraft(), ratings: allRatedFour })).toEqual([]);
   });
 });
 

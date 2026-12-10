@@ -115,7 +115,7 @@ export function buildMonitorSession(seed: QueueSeed, now: number): MonitorSessio
     classState: 'ended',
     reviewTypes: seed.types ?? def.types,
     redFlags: [],
-    liveAlert: null,
+    liveAlerts: [],
     history: history(seed.teacher + seed.student, now),
     submitted: null,
     audit: null,
@@ -172,7 +172,7 @@ export function buildMonitorSession(seed: QueueSeed, now: number): MonitorSessio
       // Class in progress: 9 minutes in, teacher joined 4 min late, alert raised 2 min ago.
       ms.classState = 'live';
       ms.teacherReport = { edits: {}, disputes: {}, status: 'pending', submittedAt: null };
-      ms.liveAlert = { raisedAt: new Date(now - 2 * MIN).toISOString(), reason: 'Teacher joined 4 min late' };
+      ms.liveAlerts = [{ kind: 'teacher_not_joined', raisedAt: new Date(now - 2 * MIN).toISOString(), reason: 'Teacher joined 4 min late' }];
       session = {
         ...session,
         connections: { teacher: [{ from: 4, to: 30 }], student: [{ from: 0, to: 30 }] },

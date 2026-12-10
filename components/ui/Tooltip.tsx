@@ -51,8 +51,9 @@ export function Tooltip({
     <span
       ref={ref}
       className={cn('relative inline-flex', className)}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
+      // Hover only for a real mouse; touch screens open on tap and close on an outside tap.
+      onPointerEnter={(e) => e.pointerType === 'mouse' && setOpen(true)}
+      onPointerLeave={(e) => e.pointerType === 'mouse' && setOpen(false)}
     >
       <button
         type="button"
@@ -61,8 +62,10 @@ export function Tooltip({
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onClick={() => {
+          // A tap fires hover and focus first, so toggling here would close it
+          // straight away on touch screens. Open it; outside click and Esc close it.
           if (onActivate) onActivate();
-          else setOpen((v) => !v);
+          else setOpen(true);
         }}
         className={cn('inline-flex items-center rounded-md', buttonClassName)}
       >

@@ -1,26 +1,23 @@
 import { clamp, round2 } from '@/lib/report/derive';
 import { monitorConfig, type MonitorConfig } from './config';
-import type { MonitorSession, Observation, PastReview, ReviewDraft } from './types';
+import type { AuditResult, MonitorSession, Observation, PastReview, ReviewDraft } from './types';
 
 const HOUR = 3_600_000;
 const MIN = 60_000;
 
-export type ReviewComponentId = 'timeliness' | 'watch_time' | 'completeness' | 'accuracy' | 'live';
+/** The monitor's review quality has 3 parts only. */
+export type ReviewComponentId = 'timeliness' | 'accuracy' | 'live';
 
 export const reviewComponentLabels: Record<ReviewComponentId, string> = {
   timeliness: 'Timeliness',
-  watch_time: 'Watch time',
-  completeness: 'Completeness',
   accuracy: 'Accuracy',
   live: 'Live response',
 };
 
 export const reviewComponentHints: Record<ReviewComponentId, string> = {
-  timeliness: 'Reviewing within 4 hours, red flags within 1 hour',
-  watch_time: '10 min live or 70% of the recording, and every flagged moment played',
-  completeness: 'Filling every field the review needs',
-  accuracy: 'Decisions that hold up when admin re-checks them',
-  live: 'Joining quickly when a live alert is raised',
+  timeliness: 'How fast you submit the review after the class ends',
+  accuracy: 'Whether your marks and decisions hold up when admin re-checks them',
+  live: 'How fast you join a class after a live alert',
 };
 
 export interface ReviewScoreInput {
@@ -29,9 +26,12 @@ export interface ReviewScoreInput {
   /** ms each red flag verdict was made. */
   redFlagDecidedAt: number[];
   /** Admin audit; null while pending. */
-  audit: { overturned: number; missedRedFlag: boolean } | null;
-  /** Live alert raised during the class, and when the monitor joined (ms). */
-  liveAlert: { raisedAt: number; joinedAt: number | null } | null;
+  audit: AuditResult | null;
+  /**
+   * Each live alert raised during the class, with when the monitor joined (ms).
+   * A join at or before the alert means the monitor was already in the class.
+   */
+  liveAlerts: { raisedAt: number; joinedAt: number | null }[];
 }
 
 export interface ReviewScoreSession {
@@ -50,7 +50,7 @@ export interface ReviewComponentResult {
   start: number;
   score: number;
   weighted: number;
-  /** Explains a score that isn't a plain deduction (bands). */
+  /** Explains a score that isn't a plain deduction (bands, averages). */
   note?: string;
   deductions: ReviewDeduction[];
   pending?: boolean;
@@ -76,6 +76,7 @@ function component(
 }
 
 const hoursLabel = (h: number) => (h < 1 ? `${Math.max(0, Math.round(h * 60))} min` : `${round2(h)} hrs`);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Band score for hours after class end. Boundaries are inclusive (exactly 4 hrs = 5). */
 export function timelinessBand(hours: number, config: MonitorConfig = monitorConfig): number {
@@ -83,22 +84,37 @@ export function timelinessBand(hours: number, config: MonitorConfig = monitorCon
   return band ? band.score : config.timeliness.lateScore;
 }
 
-/** Live response band for minutes between the alert and joining. */
+/** Live response for one alert: minutes from the alert to joining (≤ 0 = already in the class). */
 export function liveJoinBand(minutes: number | null, config: MonitorConfig = monitorConfig): number {
   if (minutes === null) return config.live.lateScore;
+  if (minutes <= 0) return config.live.alreadyInClassScore;
   const band = config.live.bands.find((b) => minutes <= b.maxMinutes);
   return band ? band.score : config.live.lateScore;
 }
 
+/** How many of the monitor's ratings are `ratingDiffThreshold`+ points from admin's. Used by the admin audit. */
+export function countRatingsOff(
+  monitor: Partial<Record<string, number>>,
+  admin: Partial<Record<string, number>>,
+  config: MonitorConfig = monitorConfig,
+): number {
+  let n = 0;
+  for (const [id, a] of Object.entries(admin)) {
+    const m = monitor[id];
+    if (typeof a === 'number' && typeof m === 'number' && Math.abs(a - m) >= config.accuracy.ratingDiffThreshold) n++;
+  }
+  return n;
+}
+
 /**
  * The monitor's review quality for one review (1–5). Pure: everything it needs
- * is in the input. Each component starts at 5 (bands set the start), never below 1.
+ * is in the input. Three parts: Timeliness, Accuracy, Live response.
+ * Each starts at 5, never goes below 1; the total is rounded to 2 decimals.
  *
- * Only Timeliness, Accuracy and Live response can lower it. Watch time and
- * Completeness are requirements that block Submit until they're met, so they
- * never lower the score (unfinished work shows as a to-do list instead).
  * The monitor's ratings of the teacher are deliberately not an input: they
- * only change the teacher's class score.
+ * only change the teacher's class score. (Accuracy reads only how many
+ * ratings admin disagreed with, from the audit.) Watch time and unfinished
+ * fields are not inputs either.
  */
 export function calculateMonitorReviewScore(
   review: ReviewScoreInput,
@@ -118,59 +134,61 @@ export function calculateMonitorReviewScore(
     timeDeds.push({ label: `Red flag decided after ${t.redFlagDecideWithinHours} hr`, points: -t.redFlagLatePenalty });
   const timeliness = component('timeliness', config.componentMax, timeDeds, config);
 
-  // Watch time and Completeness: required before submitting, never lower the score.
-  const requiredNote = 'Required before you submit — never lowers your score';
-  const watchTime = component('watch_time', config.componentMax, [], config, { note: requiredNote });
-  const completeness = component('completeness', config.componentMax, [], config, { note: requiredNote });
-
   // Accuracy
   const a = review.audit;
+  const ac = config.accuracy;
   let accuracy: ReviewComponentResult;
   if (!a) {
     accuracy = component('accuracy', config.componentMax, [], config, { pending: true, note: 'Pending audit' });
-  } else if (a.missedRedFlag) {
+  } else if (a.redFlagError) {
     accuracy = component(
       'accuracy',
       config.componentMax,
-      [{ label: 'Admin found a red flag you missed', points: config.accuracy.missedRedFlagScore - config.componentMax }],
+      [{ label: 'Red flag wrongly rejected or missed', points: ac.redFlagErrorScore - config.componentMax }],
       config,
     );
   } else {
-    accuracy = component(
-      'accuracy',
-      config.componentMax,
-      a.overturned
-        ? [{ label: `${a.overturned} decision${a.overturned > 1 ? 's' : ''} overturned by admin`, points: -config.accuracy.overturnedPenalty * a.overturned }]
-        : [],
-      config,
-    );
+    const deds: ReviewDeduction[] = [];
+    if (a.overturned) deds.push({ label: `${plural(a.overturned, 'decision')} overturned by admin`, points: -ac.overturnedPenalty * a.overturned });
+    if (a.ratingsOff)
+      deds.push({
+        label: `${plural(a.ratingsOff, 'rating')} ${ac.ratingDiffThreshold}+ points from admin's`,
+        points: -ac.ratingDiffPenalty * a.ratingsOff,
+      });
+    accuracy = component('accuracy', config.componentMax, deds, config, deds.length ? {} : { note: 'Admin agrees' });
   }
 
-  // Live response
+  // Live response: average of each alert's score
   let live: ReviewComponentResult;
-  const alert = review.liveAlert;
-  if (!alert) {
+  const alerts = review.liveAlerts;
+  if (!alerts.length) {
     live = component('live', config.live.noAlertScore, [], config, { note: 'No live alert in this class' });
   } else {
-    const mins = alert.joinedAt === null ? null : (alert.joinedAt - alert.raisedAt) / MIN;
-    const score = liveJoinBand(mins, config);
-    live = component(
-      'live',
-      config.componentMax,
-      score < config.componentMax
+    const scores = alerts.map((x) => liveJoinBand(x.joinedAt === null ? null : (x.joinedAt - x.raisedAt) / MIN, config));
+    const avg = round2(scores.reduce((s, v) => s + v, 0) / scores.length);
+    const describe = (x: (typeof alerts)[number]) => {
+      if (x.joinedAt === null) return 'not joined';
+      const m = (x.joinedAt - x.raisedAt) / MIN;
+      return m <= 0 ? 'already in the class' : `joined after ${round2(m)} min`;
+    };
+    const deds: ReviewDeduction[] =
+      avg < config.componentMax
         ? [
             {
-              label: mins === null ? 'Did not join after the live alert' : `Joined ${round2(mins)} min after the live alert`,
-              points: score - config.componentMax,
+              label:
+                alerts.length === 1
+                  ? `Live alert: ${describe(alerts[0]!)}`
+                  : `${alerts.length} live alerts (${alerts.map((x, i) => `${describe(x)} → ${scores[i]}`).join(', ')}), averaged`,
+              points: round2(avg - config.componentMax),
             },
           ]
-        : [],
-      config,
-      { note: mins === null ? undefined : `Joined ${Math.max(0, Math.round(mins * 10) / 10)} min after the alert` },
-    );
+        : [];
+    live = component('live', config.componentMax, deds, config, {
+      note: alerts.length === 1 ? `Live alert: ${describe(alerts[0]!)}` : `Average of ${alerts.length} live alerts`,
+    });
   }
 
-  const components = [timeliness, watchTime, completeness, accuracy, live];
+  const components = [timeliness, accuracy, live];
   const total = round2(components.reduce((s, c) => s + c.score * c.weight, 0));
   return { total, components, pendingAudit: !a };
 }
@@ -181,7 +199,7 @@ export function calculateMonitorReviewScore(
  * progress never reach the monitor's score.
  */
 export function reviewScoreInput(
-  ms: Pick<MonitorSession, 'redFlags' | 'liveAlert' | 'audit'>,
+  ms: Pick<MonitorSession, 'redFlags' | 'liveAlerts' | 'audit'>,
   draft: Pick<ReviewDraft, 'redFlags'>,
   obs: Pick<Observation, 'liveJoinedAt'>,
   submittedAt: number,
@@ -193,7 +211,7 @@ export function reviewScoreInput(
       .filter((d) => d?.verdict && d.decidedAt)
       .map((d) => d!.decidedAt!),
     audit: ms.audit,
-    liveAlert: ms.liveAlert ? { raisedAt: new Date(ms.liveAlert.raisedAt).getTime(), joinedAt: obs.liveJoinedAt } : null,
+    liveAlerts: ms.liveAlerts.map((x) => ({ raisedAt: new Date(x.raisedAt).getTime(), joinedAt: obs.liveJoinedAt })),
   };
 }
 

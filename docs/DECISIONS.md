@@ -8,11 +8,11 @@
   - New: `Segmented` (pill radio group) — the teacher page had no equivalent.
 - `salaryDeductionTiers` lives in `lib/monitor/config.ts`. The teacher page's monthly tiers use a different shape (they can remove a student), so they're not merged; port this into a shared module when both pages share a codebase.
 
-## Watch time
-- A flagged moment counts as watched once the monitor has played from **10 seconds before it to 1 minute after**. The brief says "±1 min", but clicking a marker seeks to 10 s before it, so a symmetric ±1 min window could never be completed by clicking the flag. `config.seekLeadMin` / `flagWindowMin` control it.
-- Flagged moments (must be played) = red flags + teacher-disputed signals that have a time. Other detected signals and the live alert are on the timeline but optional.
-- Recording coverage counts every minute played, live or from the recording. Live minutes are counted separately for the 10-minute live rule.
-- "Very quick review" is measured from the last moment something was playing.
+## Playback and live presence
+- The player, timeline and "Play moment" links are optional. Watch time and flagged moments never block Submit and are not part of the monitor's score.
+- Playback coverage and live presence (join time, live minutes) are still logged silently in the draft for the admin audit screen. They are not shown to the monitor; the timeline keeps its watched shading.
+- Negative signs have no time field: ticking one silently saves the current class minute (live minute or player position) for admin's "jump to moment" link.
+- "Very quick review" (a soft warning, no score change) is measured from the last moment something was playing.
 
 ## Decisions → teacher's class score
 - Approve a lesson change: the provisional "doesn't match" curriculum score is removed. Reject: the system value is used; if that matches the book record the curriculum is 5, otherwise 3 (final).
@@ -21,15 +21,18 @@
 - Red-flag decisions don't change the class score (they go to admin).
 - With `includeMonitorQualityInClassScore`, Teaching quality = average of the ratings given so far (pending at 5 until rated).
 
-## Required fields and completeness
+## Required fields
 - Feedback is required when a change/dispute is rejected, attendance is marked wrong, a negative sign is added, or any rating is 1–2. Admin note is required when a red flag is confirmed.
-- Unfinished work (watch time, flagged moments, decisions, ratings, rejection reasons, negative-sign times, required feedback/note) blocks Submit and is listed as "Before you submit" in the score card. It never lowers the monitor's review quality.
+- Submit is blocked until every decision is made (with severity/action or a rejection reason where needed), all 5 ratings are given when the class was held (or the attendance is confirmed), and the required feedback / admin note is written. These show as "Before you submit" in the score card and never lower the score.
 
-## Monitor review quality
-- Only Timeliness, Accuracy and Live response can lower it. Watch time (10 min live or 70% of the recording, plus every flagged moment) and Completeness are required to submit, so they always show 5.
-- The monitor's 1–5 ratings of the teacher are not an input to `calculateMonitorReviewScore` at all; they only feed the teacher's class score. A test checks that all-1 and all-5 ratings give the same monitor score.
+## Monitor review quality (3 parts)
+- Timeliness 35% · Accuracy 50% · Live response 15%. All numbers live in `monitorConfig`.
+- Timeliness: within 4 hrs 5 · 4–12 hrs 3 · 12–24 hrs 2 · later 1; a red flag decided more than 1 hr after class end is −2 more (min 1). Measured from class end, using the time each verdict was set.
+- Accuracy: "Pending audit" counts as 5. The admin audit (`AuditResult`) gives counts only: −2 per overturned decision, −2 per rating 2+ points from admin's (`countRatingsOff`), and a wrongly rejected or missed red flag sets Accuracy to 1.
+- Live response: per alert, already in the class or joined within 3 min = 5, 3–6 min = 3, later or never = 1; several alerts are averaged; no alert = 5. "Already in the class" means the monitor's live join was at or before the alert.
+- The monitor's 1–5 ratings of the teacher are not an input to `calculateMonitorReviewScore`; they only feed the teacher's class score. A test checks that all-1 and all-5 ratings give the same monitor score.
 - "Same ratings every time" looks only at the last 20 submitted reviews (more than 80% with all five ratings the same), never at the current review.
-- Red-flag 1-hour rule is measured from class end, using the time each verdict was set.
+- There is no admin audit screen in this repo yet; the logged data and `countRatingsOff` are ready for it.
 
 ## Queue and drafts
 - Drafts (decisions, ratings, text and watched coverage) autosave to `localStorage` per session ID. Switching with unsubmitted input shows a "Leave this review for now?" prompt; the draft is kept either way.

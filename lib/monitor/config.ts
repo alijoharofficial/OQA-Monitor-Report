@@ -17,7 +17,8 @@ export const monitorConfig = {
   componentMax: 5,
   componentMin: 1,
 
-  weights: { timeliness: 0.25, watch_time: 0.25, completeness: 0.15, accuracy: 0.25, live: 0.1 },
+  /** The monitor's review quality: 3 parts only. */
+  weights: { timeliness: 0.35, accuracy: 0.5, live: 0.15 },
 
   timeliness: {
     /** Hours after class end (inclusive upper bound) → score. Later than the last = `lateScore`. */
@@ -32,23 +33,34 @@ export const monitorConfig = {
     reviewWithinHours: 4,
   },
 
-  /** Minimum observation before a review can be submitted. */
-  minObservation: { liveMinutes: 10, recordingShare: 0.7 },
-  /** A flagged moment counts as watched once [at − seekLead, at + 1 min] has been played. */
-  flagWindowMin: 1,
-  /** Seeking to a marker starts this many minutes before it (10 s). */
+  /** Clicking a timeline marker starts this many minutes before it (10 s). */
   seekLeadMin: 10 / 60,
+  /** Window around a flag: the video's "Red flag moment" caption and the silent playback log. */
+  flagWindowMin: 1,
 
-  accuracy: { overturnedPenalty: 2, missedRedFlagScore: 1 },
+  accuracy: {
+    /** Each overturned decision (teacher change, dispute, negative sign). */
+    overturnedPenalty: 2,
+    /** A rating this many points or more away from admin's counts as wrong. */
+    ratingDiffThreshold: 2,
+    ratingDiffPenalty: 2,
+    /** Red flag wrongly rejected or missed: Accuracy becomes this. */
+    redFlagErrorScore: 1,
+  },
 
   live: {
+    /** Minutes from the alert to joining (inclusive upper bound) → score. */
     bands: [
       { maxMinutes: 3, score: 5 },
       { maxMinutes: 6, score: 3 },
     ],
     lateScore: 1,
     noAlertScore: 5,
+    alreadyInClassScore: 5,
   },
+
+  /** What raises a live alert (shown in the help text). */
+  liveAlertTriggers: { teacherNotJoinedMin: 3, silenceMin: 3 },
 
   warnings: {
     veryQuickMinutes: 2,
@@ -61,7 +73,7 @@ export const monitorConfig = {
   missedReviewHours: 24,
   missedReviewScore: 1,
 
-  /** Each confirmed negative sign: −1 Conduct on the teacher's class score. */
+  /** Each negative sign: −1 Conduct on the teacher's class score. */
   negativeSignConductPenalty: 1,
 
   textMax: 300,
