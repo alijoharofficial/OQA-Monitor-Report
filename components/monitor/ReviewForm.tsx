@@ -415,7 +415,7 @@ function RatingRow({ id }: { id: RatingId }) {
   const hints = ratingHints[id];
   return (
     <li className={cn('rounded-xl px-2.5 py-2 transition-colors', focused ? 'bg-accent-soft/60' : '')}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-col items-start gap-1.5">
         <p className="text-sm text-ink">{ratingLabels[id]}</p>
         <Segmented<number>
           size="sm"
