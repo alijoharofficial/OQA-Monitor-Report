@@ -8,7 +8,7 @@
   - New: `Segmented` (pill radio group) — the teacher page had no equivalent.
 - `salaryDeductionTiers` lives in `lib/monitor/config.ts`. The teacher page's monthly tiers use a different shape (they can remove a student), so they're not merged; port this into a shared module when both pages share a codebase.
 
-## Observation
+## Watch time
 - A flagged moment counts as watched once the monitor has played from **10 seconds before it to 1 minute after**. The brief says "±1 min", but clicking a marker seeks to 10 s before it, so a symmetric ±1 min window could never be completed by clicking the flag. `config.seekLeadMin` / `flagWindowMin` control it.
 - Flagged moments (must be played) = red flags + teacher-disputed signals that have a time. Other detected signals and the live alert are on the timeline but optional.
 - Recording coverage counts every minute played, live or from the recording. Live minutes are counted separately for the 10-minute live rule.
@@ -23,7 +23,12 @@
 
 ## Required fields and completeness
 - Feedback is required when a change/dispute is rejected, attendance is marked wrong, a negative sign is added, or any rating is 1–2. Admin note is required when a red flag is confirmed.
-- "Missing conditional fields" (Completeness) = rejection reasons, red-flag severity/action, negative-sign times, "Other" texts, and required feedback/note. Submitting is blocked while any are missing, so a submitted review always scores 5 here; the live card shows the deduction while you work.
+- Unfinished work (watch time, flagged moments, decisions, ratings, rejection reasons, negative-sign times, required feedback/note) blocks Submit and is listed as "Before you submit" in the score card. It never lowers the monitor's review quality.
+
+## Monitor review quality
+- Only Timeliness, Accuracy and Live response can lower it. Watch time (10 min live or 70% of the recording, plus every flagged moment) and Completeness are required to submit, so they always show 5.
+- The monitor's 1–5 ratings of the teacher are not an input to `calculateMonitorReviewScore` at all; they only feed the teacher's class score. A test checks that all-1 and all-5 ratings give the same monitor score.
+- "Same ratings every time" looks only at the last 20 submitted reviews (more than 80% with all five ratings the same), never at the current review.
 - Red-flag 1-hour rule is measured from class end, using the time each verdict was set.
 
 ## Queue and drafts

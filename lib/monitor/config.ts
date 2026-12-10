@@ -17,7 +17,7 @@ export const monitorConfig = {
   componentMax: 5,
   componentMin: 1,
 
-  weights: { timeliness: 0.25, observation: 0.25, completeness: 0.15, accuracy: 0.25, live: 0.1 },
+  weights: { timeliness: 0.25, watch_time: 0.25, completeness: 0.15, accuracy: 0.25, live: 0.1 },
 
   timeliness: {
     /** Hours after class end (inclusive upper bound) → score. Later than the last = `lateScore`. */
@@ -38,9 +38,6 @@ export const monitorConfig = {
   flagWindowMin: 1,
   /** Seeking to a marker starts this many minutes before it (10 s). */
   seekLeadMin: 10 / 60,
-  observationPenaltyPerFlag: 1,
-
-  completenessPenaltyPerField: 1,
 
   accuracy: { overturnedPenalty: 2, missedRedFlagScore: 1 },
 
@@ -56,6 +53,7 @@ export const monitorConfig = {
   warnings: {
     veryQuickMinutes: 2,
     sameRatingsShare: 0.8,
+    sameRatingsWindow: 20,
     approvingEverythingWindow: 20,
   },
 

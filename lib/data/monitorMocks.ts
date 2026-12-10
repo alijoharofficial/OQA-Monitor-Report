@@ -231,11 +231,13 @@ export function buildQueue(now: number): QueueItem[] {
 }
 
 export function buildProfile(): MonitorProfile {
-  // 19 recent reviews: mostly identical ratings, every teacher change approved,
-  // so the quality warnings can be seen in the demo.
-  const recentReviews: PastReview[] = Array.from({ length: 19 }, (_, i) => ({
+  // The last 20 reviews: identical ratings in 17 of them (85%), so the
+  // "Same ratings every time" warning shows in the demo.
+  const recentReviews: PastReview[] = Array.from({ length: 20 }, (_, i) => ({
     allRatingsSame: i % 7 !== 3,
-    teacherChangesTotal: i % 3 === 0 ? 1 : 0,
+    // The oldest one rejected a change, so "Approving everything" only shows
+    // once this review approves every change too.
+    teacherChangesTotal: i % 3 === 0 || i === 19 ? 1 : 0,
     teacherChangesApproved: i % 3 === 0 ? 1 : 0,
   }));
   return { name: 'Monitor Ayesha', timezone: MONITOR_TZ, recentReviews };

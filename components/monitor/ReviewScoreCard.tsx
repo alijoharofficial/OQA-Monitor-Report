@@ -14,7 +14,7 @@ const tone = (v: number) => (v >= monitorConfig.ring.green ? 'bg-success' : v >=
 export function ReviewBars({ components }: { components: ReviewComponentResult[] }) {
   const reduce = useReducedMotion();
   return (
-    <ul className="grid gap-1" aria-label="Review score by part">
+    <ul className="grid gap-1" aria-label="Review quality by part">
       {components.map((c, i) => (
         <li key={c.id} className="grid grid-cols-[6.75rem_minmax(0,1fr)_2rem] items-center gap-2">
           <span className="truncate text-[12px] text-ink">
@@ -37,17 +37,20 @@ export function ReviewBars({ components }: { components: ReviewComponentResult[]
   );
 }
 
-/** "Your review score" mini card above the form. Click to open "How your score works". */
+/** "Your review quality" mini card above the form. Click to open "How your score works". */
 export function ReviewScoreCard({ onOpen }: { onOpen: () => void }) {
-  const { reviewScore, warnings, readOnly } = useReview();
+  const { reviewScore, warnings, readOnly, todos } = useReview();
   return (
     <section aria-labelledby="review-score-heading" className="rounded-card border border-line bg-card shadow-card">
       <button type="button" onClick={onOpen} className="block w-full rounded-card px-4 py-3.5 text-left transition hover:bg-soft/40 sm:px-5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="review-score-heading" className="font-serif text-base font-semibold">
-            Your review score
-          </h2>
-          <span className="inline-flex items-center gap-0.5 text-[12px] font-medium text-accent">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h2 id="review-score-heading" className="font-serif text-base font-semibold">
+              Your review quality
+            </h2>
+            <p className="text-[11px] text-muted">How well you reviewed — not how the class went</p>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-0.5 text-[12px] font-medium text-accent">
             How it works <Icon name="chevronRight" size={13} />
           </span>
         </div>
@@ -56,7 +59,7 @@ export function ReviewScoreCard({ onOpen }: { onOpen: () => void }) {
             value={reviewScore.total}
             size={76}
             thresholds={monitorConfig.ring}
-            ariaLabel={`Your review score ${reviewScore.total.toFixed(2)} out of 5${readOnly ? '' : ', provisional'}`}
+            ariaLabel={`Your review quality ${reviewScore.total.toFixed(2)} out of 5${readOnly ? '' : ', provisional'}`}
           />
           <div className="min-w-0 flex-1">
             <ReviewBars components={reviewScore.components} />
@@ -78,6 +81,26 @@ export function ReviewScoreCard({ onOpen }: { onOpen: () => void }) {
           </Tooltip>
         ))}
       </div>
+      {!readOnly && todos.length ? (
+        <div className="border-t border-line px-4 py-3 sm:px-5">
+          <p className="mb-1.5 text-[12px] font-semibold text-ink">Before you submit</p>
+          <ul className="grid gap-0.5" aria-label="Before you submit">
+            {todos.map((t) => (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  onClick={() => document.getElementById(t.target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  className="flex w-full items-start gap-2 rounded-md px-1 py-0.5 text-left text-[12px] text-ink transition hover:bg-soft"
+                >
+                  <span aria-hidden className="mt-0.5 h-3 w-3 shrink-0 rounded-[3px] border border-line-strong bg-card" />
+                  {t.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-[11px] text-muted">These block Submit; they don&apos;t lower your score.</p>
+        </div>
+      ) : null}
     </section>
   );
 }

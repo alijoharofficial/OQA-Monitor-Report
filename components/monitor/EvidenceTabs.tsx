@@ -211,7 +211,10 @@ function TeacherReportTab({ onComponent }: { onComponent: (id: ComponentId) => v
       ) : null}
 
       <div>
-        <h3 className="mb-2 text-sm font-semibold text-ink">Teacher&apos;s class score</h3>
+        <div className="mb-2">
+          <h3 className="text-sm font-semibold text-ink">Teacher&apos;s class score</h3>
+          <p className="text-xs text-muted">How the class went</p>
+        </div>
         <div className="flex flex-col gap-4 rounded-xl border border-line p-4 sm:flex-row sm:items-center">
           <div className="flex items-center gap-4 sm:flex-col sm:items-center sm:gap-1">
             <ScoreRing value={nowScore} size={104} ariaLabel={nowScore === null ? 'Not scored' : `Teacher class score ${nowScore.toFixed(2)} out of 5`} />

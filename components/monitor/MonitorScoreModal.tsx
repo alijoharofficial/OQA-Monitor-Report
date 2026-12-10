@@ -65,7 +65,7 @@ function Receipt() {
         </div>
       ))}
       <div className="rounded-xl bg-ink p-4 text-white">
-        <p className="text-sm text-white/75">Review score</p>
+        <p className="text-sm text-white/75">Review quality</p>
         <p className="mt-1 text-sm tabular-nums">
           {reviewScore.components.map((x) => x.weighted.toFixed(2)).join(' + ')} ={' '}
           <span className="font-serif text-2xl font-semibold">{reviewScore.total.toFixed(2)}</span>
@@ -122,21 +122,26 @@ function Rules() {
         [`Any red flag decided after ${t.redFlagDecideWithinHours} hr`, signed(-t.redFlagLatePenalty)],
       ])}
       {box(
-        'observation',
+        'watch_time',
         [
-          ['Minimum met and every flagged moment watched', '5'],
-          ['Each flagged moment not watched', signed(-c.observationPenaltyPerFlag)],
+          [`Watched ${c.minObservation.liveMinutes} min live or ${Math.round(c.minObservation.recordingShare * 100)}% of the recording`, 'Required to submit'],
+          ['Played every flagged moment', 'Required to submit'],
+          ['Effect on your score', 'Never lowers it'],
         ],
-        ['What happened', 'Effect'],
+        ['What it checks', 'Effect'],
       )}
       {box(
         'completeness',
         [
-          ['Every required field, plus feedback / note when needed', '5'],
-          ['Each missing conditional field', signed(-c.completenessPenaltyPerField)],
+          ['Every decision, rating and required feedback / note', 'Required to submit'],
+          ['Effect on your score', 'Never lowers it'],
         ],
-        ['What happened', 'Effect'],
+        ['What it checks', 'Effect'],
       )}
+      <p className="rounded-xl bg-accent-soft px-3.5 py-2.5 text-sm text-accent">
+        Only Timeliness, Accuracy and Live response can lower your review quality. Your ratings of the teacher never change it — they
+        only change the teacher&apos;s class score.
+      </p>
       {box(
         'accuracy',
         [
@@ -156,7 +161,7 @@ function Rules() {
       ])}
 
       <div className="rounded-xl bg-soft p-4 text-sm">
-        <p className="font-medium">Minimum observation</p>
+        <p className="font-medium">Watch time</p>
         <ul className="mt-1.5 list-disc space-y-1 pl-5">
           <li>
             Watch at least {c.minObservation.liveMinutes} min live, or {Math.round(c.minObservation.recordingShare * 100)}% of the recording.

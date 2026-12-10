@@ -1,15 +1,15 @@
 import { clamp, round2 } from '@/lib/report/derive';
 import { monitorConfig, type MonitorConfig } from './config';
-import type { PastReview } from './types';
+import type { MonitorSession, Observation, PastReview, ReviewDraft } from './types';
 
 const HOUR = 3_600_000;
 const MIN = 60_000;
 
-export type ReviewComponentId = 'timeliness' | 'observation' | 'completeness' | 'accuracy' | 'live';
+export type ReviewComponentId = 'timeliness' | 'watch_time' | 'completeness' | 'accuracy' | 'live';
 
 export const reviewComponentLabels: Record<ReviewComponentId, string> = {
   timeliness: 'Timeliness',
-  observation: 'Observation',
+  watch_time: 'Watch time',
   completeness: 'Completeness',
   accuracy: 'Accuracy',
   live: 'Live response',
@@ -17,7 +17,7 @@ export const reviewComponentLabels: Record<ReviewComponentId, string> = {
 
 export const reviewComponentHints: Record<ReviewComponentId, string> = {
   timeliness: 'Reviewing within 4 hours, red flags within 1 hour',
-  observation: 'Watching enough of the class and every flagged moment',
+  watch_time: '10 min live or 70% of the recording, and every flagged moment played',
   completeness: 'Filling every field the review needs',
   accuracy: 'Decisions that hold up when admin re-checks them',
   live: 'Joining quickly when a live alert is raised',
@@ -26,15 +26,8 @@ export const reviewComponentHints: Record<ReviewComponentId, string> = {
 export interface ReviewScoreInput {
   /** ms the review was (or would be) submitted. */
   submittedAt: number;
-  observation: {
-    minimumMet: boolean;
-    flagsTotal: number;
-    flagsWatched: number;
-  };
   /** ms each red flag verdict was made. */
   redFlagDecidedAt: number[];
-  /** Conditional fields left empty. */
-  missingConditional: number;
   /** Admin audit; null while pending. */
   audit: { overturned: number; missedRedFlag: boolean } | null;
   /** Live alert raised during the class, and when the monitor joined (ms). */
@@ -98,8 +91,14 @@ export function liveJoinBand(minutes: number | null, config: MonitorConfig = mon
 }
 
 /**
- * The monitor's score for one review (1–5). Pure: everything it needs is in
- * the input. Each component starts at 5 (bands set the start), never below 1.
+ * The monitor's review quality for one review (1–5). Pure: everything it needs
+ * is in the input. Each component starts at 5 (bands set the start), never below 1.
+ *
+ * Only Timeliness, Accuracy and Live response can lower it. Watch time and
+ * Completeness are requirements that block Submit until they're met, so they
+ * never lower the score (unfinished work shows as a to-do list instead).
+ * The monitor's ratings of the teacher are deliberately not an input: they
+ * only change the teacher's class score.
  */
 export function calculateMonitorReviewScore(
   review: ReviewScoreInput,
@@ -119,26 +118,10 @@ export function calculateMonitorReviewScore(
     timeDeds.push({ label: `Red flag decided after ${t.redFlagDecideWithinHours} hr`, points: -t.redFlagLatePenalty });
   const timeliness = component('timeliness', config.componentMax, timeDeds, config);
 
-  // Observation
-  const o = review.observation;
-  const unwatched = Math.max(0, o.flagsTotal - o.flagsWatched);
-  const obsDeds: ReviewDeduction[] = [];
-  if (!o.minimumMet) obsDeds.push({ label: 'Minimum observation not met', points: -(config.componentMax - config.componentMin) });
-  if (unwatched)
-    obsDeds.push({
-      label: `${unwatched} flagged moment${unwatched > 1 ? 's' : ''} not watched`,
-      points: -config.observationPenaltyPerFlag * unwatched,
-    });
-  const observation = component('observation', config.componentMax, obsDeds, config);
-
-  // Completeness
-  const miss = review.missingConditional;
-  const completeness = component(
-    'completeness',
-    config.componentMax,
-    miss ? [{ label: `${miss} required field${miss > 1 ? 's' : ''} missing`, points: -config.completenessPenaltyPerField * miss }] : [],
-    config,
-  );
+  // Watch time and Completeness: required before submitting, never lower the score.
+  const requiredNote = 'Required before you submit — never lowers your score';
+  const watchTime = component('watch_time', config.componentMax, [], config, { note: requiredNote });
+  const completeness = component('completeness', config.componentMax, [], config, { note: requiredNote });
 
   // Accuracy
   const a = review.audit;
@@ -187,9 +170,31 @@ export function calculateMonitorReviewScore(
     );
   }
 
-  const components = [timeliness, observation, completeness, accuracy, live];
+  const components = [timeliness, watchTime, completeness, accuracy, live];
   const total = round2(components.reduce((s, c) => s + c.score * c.weight, 0));
   return { total, components, pendingAudit: !a };
+}
+
+/**
+ * Builds the score input from a review. Only red-flag decision times, the
+ * live-join time and the audit are read: ratings, text fields and watch
+ * progress never reach the monitor's score.
+ */
+export function reviewScoreInput(
+  ms: Pick<MonitorSession, 'redFlags' | 'liveAlert' | 'audit'>,
+  draft: Pick<ReviewDraft, 'redFlags'>,
+  obs: Pick<Observation, 'liveJoinedAt'>,
+  submittedAt: number,
+): ReviewScoreInput {
+  return {
+    submittedAt,
+    redFlagDecidedAt: ms.redFlags
+      .map((f) => draft.redFlags[f.id])
+      .filter((d) => d?.verdict && d.decidedAt)
+      .map((d) => d!.decidedAt!),
+    audit: ms.audit,
+    liveAlert: ms.liveAlert ? { raisedAt: new Date(ms.liveAlert.raisedAt).getTime(), joinedAt: obs.liveJoinedAt } : null,
+  };
 }
 
 /* ---------- Quality warnings (no score change on this page) ---------- */
@@ -204,7 +209,7 @@ export const qualityWarningLabels: Record<QualityWarningId, string> = {
 
 export const qualityWarningHints: Record<QualityWarningId, string> = {
   very_quick: 'Submitted less than 2 min after you stopped watching.',
-  same_ratings: 'All five ratings are the same here and in most of your recent reviews.',
+  same_ratings: 'You gave all five ratings the same in more than 80% of your last 20 reviews.',
   approving_everything: 'You approved every teacher change in your last 20 reviews.',
 };
 
@@ -212,7 +217,6 @@ export function reviewQualityWarnings(
   current: {
     submittedAt: number;
     lastPlayedAt: number | null;
-    ratings: number[];
     teacherChangesTotal: number;
     teacherChangesApproved: number;
   },
@@ -224,11 +228,10 @@ export function reviewQualityWarnings(
   if (current.lastPlayedAt !== null && current.submittedAt - current.lastPlayedAt < w.veryQuickMinutes * MIN)
     out.push('very_quick');
 
-  const same = current.ratings.length === 5 && current.ratings.every((r) => r === current.ratings[0]);
-  if (same && recent.length) {
-    const share = recent.filter((r) => r.allRatingsSame).length / recent.length;
-    if (share > w.sameRatingsShare) out.push('same_ratings');
-  }
+  // Based only on the last 20 submitted reviews, never on the current one.
+  const last = recent.slice(0, w.sameRatingsWindow);
+  if (last.length >= w.sameRatingsWindow && last.filter((r) => r.allRatingsSame).length / last.length > w.sameRatingsShare)
+    out.push('same_ratings');
 
   // The last N reviews, counting this one when it has teacher changes.
   const window: { total: number; approved: number }[] = [

@@ -1,6 +1,6 @@
 # Monitor class review
 
-One page in the monitor portal where a monitor observes a 30-minute class (live as a silent observer, or from the recording), decides on red flags and the teacher's changes and disputes, rates the teaching, and submits one review. The monitor's own review score is shown live on the page.
+One page in the monitor portal where a monitor observes a 30-minute class (live as a silent observer, or from the recording), decides on red flags and the teacher's changes and disputes, rates the teaching, and submits one review. The monitor's own review quality (how well they reviewed, not how the class went) is shown live on the page.
 
 Route: `/monitor/review/[sessionId]` (the site root and `/monitor` redirect to the top of the queue, `/monitor/review/c-1001`).
 

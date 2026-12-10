@@ -99,7 +99,7 @@ export function SubmitReviewModal({ open, onClose, onConfirm }: { open: boolean;
             </p>
           </div>
           <div className="rounded-xl bg-soft/70 p-3.5">
-            <p className="text-xs text-muted">Your review score</p>
+            <p className="text-xs text-muted">Your review quality</p>
             <p className="mt-1 font-serif text-2xl font-semibold tabular-nums">{reviewScore.total.toFixed(2)}</p>
             <p className="text-[11px] text-muted">Accuracy pending audit</p>
           </div>

@@ -5,7 +5,7 @@ import type { AttendanceStatus, ScoreResult, SignalId } from '@/lib/report/types
 import { effectiveEdits } from './classScore';
 import { monitorConfig, type MonitorConfig } from './config';
 import { deriveMoments, type Moment } from './flags';
-import { negativeSignIds, ratingIds } from './labels';
+import { monitorSignalLabels, negativeSignIds, negativeSignLabels, ratingIds } from './labels';
 import type { MonitorSession, Observation, RedFlag, RejectableDecision, ReviewDraft } from './types';
 import { coveredMinutes, windowWatched } from './watched';
 
@@ -106,7 +106,7 @@ export interface ReviewRequirements {
   feedbackRequired: boolean;
   feedbackWhy: string[];
   adminNoteRequired: boolean;
-  /** Required conditional fields left empty (Completeness). */
+  /** Required conditional fields left empty. Blocks Submit; never lowers the monitor's score. */
   missingConditional: number;
   sections: { A: boolean; B: boolean; C: boolean };
   checklist: ChecklistItem[];
@@ -228,6 +228,103 @@ export function reviewRequirements(
     checklist,
     canSubmit: checklist.every((c) => c.met),
   };
+}
+
+export interface TodoItem {
+  id: string;
+  label: string;
+  /** Element to scroll to. */
+  target: 'player' | 'section-a' | 'section-b' | 'section-c';
+}
+
+const clock = (minute: number) => {
+  const t = Math.max(0, Math.round(minute * 60));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * "Before you submit": what's still left to do, in plain words. These things
+ * block Submit; they never lower the monitor's review quality score.
+ */
+export function reviewTodos(
+  ms: MonitorSession,
+  draft: ReviewDraft,
+  observation: ObservationStatus,
+  req: ReviewRequirements,
+  opts: { liveAvailable: boolean } = { liveAvailable: false },
+  config: MonitorConfig = monitorConfig,
+): TodoItem[] {
+  const out: TodoItem[] = [];
+  const dur = ms.session.schedule.durationMin;
+
+  // Watch time
+  if (!observation.minimumMet) {
+    const rec = Math.ceil(config.minObservation.recordingShare * dur - observation.watchedMinutes - 1e-9);
+    const live = Math.ceil(config.minObservation.liveMinutes - observation.liveMinutes - 1e-9);
+    const n = Math.max(1, opts.liveAvailable ? Math.min(rec, live) : rec);
+    out.push({ id: 'watch', label: `Watch ${plural(n, 'more minute')}`, target: 'player' });
+  }
+  for (const m of observation.moments)
+    if (m.required && !m.watched)
+      out.push({ id: `moment-${m.id}`, label: `Play the flagged moment at ${clock(m.at)}`, target: 'player' });
+
+  // Decisions
+  const items = req.items;
+  const reasonMissing = (d: RejectableDecision | undefined) =>
+    d?.verdict === 'reject' && (!d.reason || (d.reason === 'other' && !d.otherText?.trim()));
+  for (const f of items.redFlags) {
+    const d = draft.redFlags[f.id];
+    if (!d?.verdict) out.push({ id: `rf-${f.id}`, label: `Decide the red flag at ${clock(f.at)}`, target: 'section-a' });
+    else if (d.verdict === 'confirm' && (!d.severity || !d.action))
+      out.push({ id: `rf-${f.id}-detail`, label: `Pick severity and action for the red flag at ${clock(f.at)}`, target: 'section-a' });
+  }
+  const decide = (id: string, what: string, d: RejectableDecision | undefined) => {
+    if (!d?.verdict) out.push({ id, label: `Decide the ${what}`, target: 'section-a' });
+    else if (reasonMissing(d)) out.push({ id: `${id}-reason`, label: `Give a reason for rejecting the ${what}`, target: 'section-a' });
+  };
+  if (items.attendance) decide('attendance', 'attendance change', draft.attendance);
+  for (const w of items.lessons) decide(`lesson-${w}`, `${w === 'main' ? 'main book' : 'add-on'} lesson change`, draft.lessons[w]);
+  for (const id of items.disputes) decide(`dispute-${id}`, `dispute on ${monitorSignalLabels[id].toLowerCase()}`, draft.disputes[id]);
+
+  // Section B
+  const check = draft.attendanceCheck;
+  if (req.showAttendanceCheck) {
+    if (!check.verdict) out.push({ id: 'att-check', label: 'Confirm the attendance status', target: 'section-b' });
+    else if (check.verdict === 'wrong' && (!check.status || !check.reason?.trim()))
+      out.push({ id: 'att-check-detail', label: 'Pick the correct attendance status and a reason', target: 'section-b' });
+  }
+  if (req.classHeld) {
+    const left = ratingIds.filter((id) => !draft.ratings[id]).length;
+    if (left) out.push({ id: 'ratings', label: left === ratingIds.length ? 'Rate the teaching (5 lines)' : `Rate ${plural(left, 'more line')}`, target: 'section-b' });
+    for (const tag of negativeSignIds) {
+      const e = draft.negativeSigns[tag];
+      if (!e) continue;
+      if (e.at === null) out.push({ id: `neg-${tag}`, label: `Add a time for “${negativeSignLabels[tag]}”`, target: 'section-b' });
+      if (tag === 'other' && !e.otherText?.trim()) out.push({ id: 'neg-other-text', label: 'Describe the “Other” negative sign', target: 'section-b' });
+    }
+  }
+
+  // Section C
+  if (req.feedbackRequired && !draft.feedback.trim()) {
+    const low = req.classHeld ? Math.min(...ratingIds.map((id) => draft.ratings[id] ?? 5)) : 5;
+    const rejected =
+      draft.attendance.verdict === 'reject' ||
+      items.lessons.some((w) => draft.lessons[w]?.verdict === 'reject') ||
+      items.disputes.some((id) => draft.disputes[id]?.verdict === 'reject');
+    const why =
+      low <= 2
+        ? `you gave a rating of ${low}`
+        : rejected
+          ? 'you rejected something'
+          : req.classHeld && Object.keys(draft.negativeSigns).length
+            ? 'you added a negative sign'
+            : 'you marked the attendance wrong';
+    out.push({ id: 'feedback', label: `Write feedback — ${why}`, target: 'section-c' });
+  }
+  if (req.adminNoteRequired && !draft.adminNote.trim())
+    out.push({ id: 'admin-note', label: 'Write the private admin note — you confirmed a red flag', target: 'section-c' });
+  return out;
 }
 
 export function emptyDraft(): ReviewDraft {

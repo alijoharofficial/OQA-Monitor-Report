@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildMonitorSession, queueSeeds, type MonitorScenarioId } from '@/lib/data/monitorMocks';
 import {
   addWatched,
+  calculateMonitorReviewScore,
   clearDraft,
   emptyDraft,
   filterQueue,
@@ -11,6 +12,8 @@ import {
   observationStatus,
   queueCounts,
   reviewRequirements,
+  reviewScoreInput,
+  reviewTodos,
   saveDraft,
   shouldWarnOnSwitch,
   sortQueue,
@@ -242,3 +245,74 @@ describe('queue switching keeps drafts and warns', () => {
     expect(shouldWarnOnSwitch({ ...emptyDraft(), feedback: 'x' }, obs(), true)).toBe(false);
   });
 });
+
+describe('ratings never change the monitor score', () => {
+  const allRated = (v: number) => ({ tajweed: v, corrects: v, explains: v, patience: v, lesson_plan: v });
+  const monitorScore = (m: MonitorSession, d: ReviewDraft, o: Observation) => {
+    const status = observationStatus(m, o, teacherProvisionalScore(m.session, m.teacherReport));
+    reviewRequirements(m, d, status); // same path as the page
+    const classEnd = new Date(m.session.schedule.startAt).getTime() + m.session.schedule.durationMin * 60_000;
+    return calculateMonitorReviewScore(reviewScoreInput(m, d, o, classEnd + 60 * 60_000), { classEndAt: classEnd });
+  };
+
+  it('the same review with all ratings 1 and all ratings 5 gives the same monitor score', () => {
+    for (const scenario of ['sample-clean', 'teacher-changes', 'red-flag'] as const) {
+      const m = ms(scenario);
+      const o = obs([[0, 30]]);
+      const low = monitorScore(m, { ...emptyDraft(), ratings: allRated(1) }, o);
+      const high = monitorScore(m, { ...emptyDraft(), ratings: allRated(5) }, o);
+      expect(low.total).toBe(high.total);
+      expect(low.components).toEqual(high.components);
+    }
+  });
+
+  it('…even though a rating of 1 makes feedback required (a to-do, not a deduction)', () => {
+    const m = ms('sample-clean');
+    const o = obs([[0, 30]]);
+    const d = { ...emptyDraft(), ratings: allRated(1) };
+    const r = req(m, d, o);
+    expect(r.feedbackRequired).toBe(true);
+    expect(r.canSubmit).toBe(false);
+    expect(monitorScore(m, d, o).total).toBe(5);
+  });
+
+  it('nothing unfinished lowers the score: no watching, no decisions, no feedback', () => {
+    const m = ms('teacher-changes');
+    expect(monitorScore(m, emptyDraft(), obs()).total).toBe(5);
+  });
+});
+
+describe('"Before you submit" to-do list', () => {
+  const todo = (m: MonitorSession, d: ReviewDraft, o: Observation, liveAvailable = false) => {
+    const status = observationStatus(m, o, teacherProvisionalScore(m.session, m.teacherReport));
+    return reviewTodos(m, d, status, reviewRequirements(m, d, status), { liveAvailable }).map((t) => t.label);
+  };
+
+  it('says how many more minutes to watch', () => {
+    // 70% of 30 min = 21 min; 15 watched → 6 more.
+    expect(todo(ms('sample-clean'), emptyDraft(), obs([[0, 15]]))).toContain('Watch 6 more minutes');
+    // Live: 7 of 10 min watched → 3 more (fewer than the recording needs).
+    expect(todo(ms('sample-clean'), emptyDraft(), obs([], 7), true)).toContain('Watch 3 more minutes');
+    expect(todo(ms('sample-clean'), emptyDraft(), obs([[0, 21]])).some((l) => l.startsWith('Watch'))).toBe(false);
+  });
+
+  it('names the reason feedback is needed', () => {
+    const d = { ...emptyDraft(), ratings: { tajweed: 4, corrects: 2, explains: 4, patience: 4, lesson_plan: 4 } };
+    expect(todo(ms('sample-clean'), d, obs([[0, 30]]))).toEqual(['Write feedback — you gave a rating of 2']);
+  });
+
+  it('lists flags, decisions and the admin note', () => {
+    const m = ms('red-flag');
+    const list = todo(m, { ...emptyDraft(), redFlags: { rf1: { verdict: 'confirm' } } }, obs([[0, 10]]));
+    expect(list).toContain('Play the flagged moment at 12:40');
+    expect(list).toContain('Pick severity and action for the red flag at 12:40');
+    expect(list).toContain('Rate the teaching (5 lines)');
+    expect(list).toContain('Write the private admin note — you confirmed a red flag');
+  });
+
+  it('is empty once everything is done', () => {
+    expect(todo(ms('sample-clean'), { ...emptyDraft(), ratings: allRatedFour }, obs([[0, 30]]))).toEqual([]);
+  });
+});
+
+const allRatedFour = { tajweed: 4, corrects: 4, explains: 4, patience: 4, lesson_plan: 4 };

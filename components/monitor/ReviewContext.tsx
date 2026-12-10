@@ -9,9 +9,10 @@ import {
   loadDraft,
   monitorConfig,
   observationStatus,
-  ratingIds,
   reviewQualityWarnings,
   reviewRequirements,
+  reviewScoreInput,
+  reviewTodos,
   saveDraft,
   teacherProvisionalScore,
   type MonitorProfile,
@@ -23,6 +24,7 @@ import {
   type ReviewDraft,
   type ReviewRequirements,
   type ReviewScoreResult,
+  type TodoItem,
 } from '@/lib/monitor';
 import type { ScoringConfig } from '@/lib/report/config';
 import type { ScoreResult } from '@/lib/report/types';
@@ -150,6 +152,8 @@ export interface ReviewContextValue {
   observation: ObservationStatus;
   req: ReviewRequirements;
   reviewScore: ReviewScoreResult;
+  /** "Before you submit" items; never affect the score. */
+  todos: TodoItem[];
   warnings: QualityWarningId[];
   /** Live classes: the current class minute. */
   liveMinute: number | null;
@@ -258,21 +262,12 @@ export function ReviewProvider({
     const req = reviewRequirements(state.ms, state.draft, observation, monitorConfig, classConfig);
     const submittedAt = state.submittedAt ?? now;
     const reviewScore = calculateMonitorReviewScore(
-      {
-        submittedAt,
-        observation: { minimumMet: observation.minimumMet, flagsTotal: observation.flagsTotal, flagsWatched: observation.flagsWatched },
-        redFlagDecidedAt: state.ms.redFlags
-          .map((f) => state.draft.redFlags[f.id])
-          .filter((d) => d?.verdict && d.decidedAt)
-          .map((d) => d!.decidedAt!),
-        missingConditional: req.missingConditional,
-        audit: state.ms.audit,
-        liveAlert: state.ms.liveAlert
-          ? { raisedAt: new Date(state.ms.liveAlert.raisedAt).getTime(), joinedAt: state.obs.liveJoinedAt }
-          : null,
-      },
+      reviewScoreInput(state.ms, state.draft, state.obs, submittedAt),
       { classEndAt: classEnd },
     );
+    const todos = reviewTodos(state.ms, state.draft, observation, req, {
+      liveAvailable: state.ms.classState === 'live' || state.obs.liveJoinedAt !== null,
+    });
     const items = req.items;
     const changeDecisions = [
       ...(items.attendance ? [state.draft.attendance.verdict] : []),
@@ -284,7 +279,6 @@ export function ReviewProvider({
         submittedAt,
         // Still watching: not a "quick" review yet.
         lastPlayedAt: state.playback.playing || state.playback.liveWatching ? null : state.obs.lastPlayedAt,
-        ratings: req.classHeld ? ratingIds.map((id) => state.draft.ratings[id]).filter((v): v is number => !!v) : [],
         teacherChangesTotal: changeDecisions.filter(Boolean).length,
         teacherChangesApproved: changeDecisions.filter((v) => v === 'approve').length,
       },
@@ -304,6 +298,7 @@ export function ReviewProvider({
       observation,
       req,
       reviewScore,
+      todos,
       warnings,
       liveMinute,
     };

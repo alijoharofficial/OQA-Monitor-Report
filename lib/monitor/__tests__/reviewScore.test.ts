@@ -14,9 +14,7 @@ const session = { classEndAt: END };
 
 const base = (over: Partial<ReviewScoreInput> = {}): ReviewScoreInput => ({
   submittedAt: END + HOUR,
-  observation: { minimumMet: true, flagsTotal: 0, flagsWatched: 0 },
   redFlagDecidedAt: [],
-  missingConditional: 0,
   audit: null,
   liveAlert: null,
   ...over,
@@ -63,18 +61,23 @@ describe('calculateMonitorReviewScore', () => {
     });
   });
 
-  describe('observation', () => {
-    it('−1 per flagged moment not watched', () => {
-      expect(comp(score({ observation: { minimumMet: true, flagsTotal: 3, flagsWatched: 1 } }), 'observation').score).toBe(3);
-    });
-    it('minimum not met = 1', () => {
-      expect(comp(score({ observation: { minimumMet: false, flagsTotal: 0, flagsWatched: 0 } }), 'observation').score).toBe(1);
-    });
+  it('Watch time and Completeness never lower the score', () => {
+    const r = score();
+    expect(comp(r, 'watch_time').score).toBe(5);
+    expect(comp(r, 'completeness').score).toBe(5);
+    expect(comp(r, 'watch_time').deductions).toEqual([]);
+    expect(comp(r, 'completeness').deductions).toEqual([]);
   });
 
-  it('completeness: −1 per missing conditional field, min 1', () => {
-    expect(comp(score({ missingConditional: 2 }), 'completeness').score).toBe(3);
-    expect(comp(score({ missingConditional: 9 }), 'completeness').score).toBe(1);
+  it('only Timeliness, Accuracy and Live response can lower it', () => {
+    const r = score({
+      submittedAt: END + 30 * HOUR,
+      redFlagDecidedAt: [END + 2 * HOUR],
+      audit: { overturned: 0, missedRedFlag: true },
+      liveAlert: { raisedAt: END - HOUR, joinedAt: null },
+    });
+    const lowered = r.components.filter((c) => c.score < 5).map((c) => c.id).sort();
+    expect(lowered).toEqual(['accuracy', 'live', 'timeliness']);
   });
 
   describe('accuracy', () => {
@@ -108,9 +111,9 @@ describe('calculateMonitorReviewScore', () => {
   });
 
   it('total is the weighted sum, rounded to 2 decimals', () => {
-    const r = score({ submittedAt: END + 5 * HOUR, missingConditional: 1, liveAlert: { raisedAt: END - HOUR, joinedAt: END - HOUR + 4 * MIN } });
-    // 3×.25 + 5×.25 + 4×.15 + 5×.25 + 3×.1 = 4.15
-    expect(r.total).toBe(4.15);
+    const r = score({ submittedAt: END + 5 * HOUR, liveAlert: { raisedAt: END - HOUR, joinedAt: END - HOUR + 4 * MIN } });
+    // 3×.25 + 5×.25 + 5×.15 + 5×.25 + 3×.1 = 4.3
+    expect(r.total).toBe(4.3);
   });
 });
 
@@ -121,22 +124,32 @@ describe('quality warnings', () => {
 
   it('very quick review: under 2 min after watching', () => {
     const w = (lastPlayedAgo: number) =>
-      reviewQualityWarnings({ submittedAt: now, lastPlayedAt: now - lastPlayedAgo * MIN, ratings: [], teacherChangesTotal: 0, teacherChangesApproved: 0 }, []);
+      reviewQualityWarnings({ submittedAt: now, lastPlayedAt: now - lastPlayedAgo * MIN, teacherChangesTotal: 0, teacherChangesApproved: 0 }, []);
     expect(w(1)).toContain('very_quick');
     expect(w(3)).not.toContain('very_quick');
   });
 
-  it('same ratings: identical here and in more than 80% of recent reviews', () => {
-    const w = (ratings: number[], same: number) =>
-      reviewQualityWarnings({ submittedAt: now, lastPlayedAt: null, ratings, teacherChangesTotal: 0, teacherChangesApproved: 0 }, recent(10, same, false));
-    expect(w([4, 4, 4, 4, 4], 9)).toContain('same_ratings');
-    expect(w([4, 4, 4, 4, 4], 8)).not.toContain('same_ratings');
-    expect(w([4, 4, 5, 4, 4], 10)).not.toContain('same_ratings');
+  it('same ratings: only when more than 80% of the last 20 reviews had all five ratings the same', () => {
+    const w = (n: number, same: number) =>
+      reviewQualityWarnings({ submittedAt: now, lastPlayedAt: null, teacherChangesTotal: 0, teacherChangesApproved: 0 }, recent(n, same, false));
+    expect(w(20, 17)).toContain('same_ratings'); // 85%
+    expect(w(20, 16)).not.toContain('same_ratings'); // exactly 80%
+    // Older reviews beyond the last 20 don't count.
+    expect(w(30, 16)).not.toContain('same_ratings');
+    // Fewer than 20 past reviews: never.
+    expect(w(10, 10)).not.toContain('same_ratings');
+  });
+
+  it('same ratings: never because of the current review alone', () => {
+    // The current review's ratings aren't an input at all; with a clean history there is no warning.
+    expect(
+      reviewQualityWarnings({ submittedAt: now, lastPlayedAt: null, teacherChangesTotal: 0, teacherChangesApproved: 0 }, recent(20, 0, false)),
+    ).not.toContain('same_ratings');
   });
 
   it('approving everything: 100% of teacher changes in the last 20 reviews', () => {
     const w = (approved: number, past: number) =>
-      reviewQualityWarnings({ submittedAt: now, lastPlayedAt: null, ratings: [], teacherChangesTotal: 2, teacherChangesApproved: approved }, recent(past, 0));
+      reviewQualityWarnings({ submittedAt: now, lastPlayedAt: null, teacherChangesTotal: 2, teacherChangesApproved: approved }, recent(past, 0));
     expect(w(2, 19)).toContain('approving_everything');
     expect(w(1, 19)).not.toContain('approving_everything');
     expect(w(2, 10)).not.toContain('approving_everything');
